@@ -180,6 +180,13 @@ describe("ci.yml", () => {
     for (const c of commands) expect(runs(job)).toContain(c);
   });
 
+  it("test installs zsh at an exact version before the tests (the scripts/dev wrappers are zsh)", () => {
+    const r = runs("test");
+    expect(r).toMatch(/apt-get install .*--no-install-recommends .*\bzsh=\d[\w.:~+-]*/);
+    expect(r).toMatch(/\bzsh-common=\d[\w.:~+-]*/);
+    expect(r.indexOf("apt-get install")).toBeLessThan(r.indexOf("npm run test:coverage"));
+  });
+
   it("the gating audit is not swallowed (only the report-only audit may be)", () => {
     const gate = (jobs["supply-chain"]?.steps ?? []).find((s) =>
       s.run?.includes("--audit-level=high"),
