@@ -42,7 +42,9 @@ updates:
         update-types: ["version-update:semver-major"]
       # HOLD hyparquet, re-check 2027-01-11: the runtime parquet reader stays at 1.32.0 through the
       #   fantasy playoffs (the owner's decision of 2026-12-09, "Adopt tools, hold hyparquet"). Lift
-      #   this rule after the season and review the newest release then.
+      #   this rule after the season and review the newest release then. It stops minor and patch
+      #   version updates only: a Dependabot security update or a major release still opens a PR,
+      #   which needs the owner's decision during the hold.
       - dependency-name: "hyparquet"
         update-types: ["version-update:semver-minor", "version-update:semver-patch"]
       # HOLD eslint-plugin-import-x below 4.19.0, re-check 2027-01-11: 4.19.0 requires unrs-resolver

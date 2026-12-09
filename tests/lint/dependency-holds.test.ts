@@ -1,9 +1,10 @@
 // dependency-holds.test.ts — a deferred dependency update must not be forgotten (docs/plan/04 §1,
 // §2; the dependency review of 2026-12-09, docs/qa/2026-12-09-dependency-review.md). Every HOLD
 // ignore rule in .github/dependabot.yml is listed below with its re-check date; from that date (UTC)
-// this file fails and names the rule to revisit. Until then it checks the hold is real: the rule is
-// in dependabot.yml, its comment carries the same date, and the lockfile keeps the held version.
-// Reads the files; changes nothing.
+// this file fails and names the rule to revisit. Until then it checks the hold is real: the date is
+// a real YYYY-MM-DD day (a mistyped one fails at once instead of never expiring), the rule is in
+// dependabot.yml, its comment carries the same date and says what an update-types rule does not
+// stop, and the lockfile keeps the held version. Reads the files; changes nothing.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
@@ -57,9 +58,16 @@ const HOLDS: readonly Hold[] = [
   },
 ];
 
-/** True from the first instant (UTC) of the hold's re-check day. */
+/**
+ * True from the first instant (UTC) of the hold's re-check day. Throws unless the date is a real
+ * YYYY-MM-DD day: the parse must succeed and print back as the same day.
+ */
 function expired(hold: Pick<Hold, "recheck">, nowMs: number): boolean {
-  return nowMs >= Date.parse(`${hold.recheck}T00:00:00.000Z`);
+  const day = Date.parse(`${hold.recheck}T00:00:00.000Z`);
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== hold.recheck) {
+    throw new Error(`re-check date ${JSON.stringify(hold.recheck)} is not a real YYYY-MM-DD day`);
+  }
+  return nowMs >= day;
 }
 
 /** -1, 0 or 1 as `a` is older than, equal to or newer than `b` (plain x.y.z versions). */
@@ -105,10 +113,28 @@ describe.each(HOLDS.map((h) => [h.rule["dependency-name"], h] as const))("hold: 
     expect(npmIgnores).toContainEqual(hold.rule);
   });
 
+  it("is dated with a real calendar day, YYYY-MM-DD", () => {
+    expect(() => expired(hold, 0)).not.toThrow();
+  });
+
   it("is dated in the comment above its rule", () => {
     const comment = commentAbove(hold.rule["dependency-name"]);
     expect(comment).toContain("HOLD");
     expect(comment).toContain(`re-check ${hold.recheck}`);
+  });
+
+  // Dependabot applies only `versions` to a security update (dependabot-core,
+  // IgnoreCondition#ignored_versions), so a hold written with `update-types` still lets a security
+  // update through, and one without semver-major lets a major through. Its comment says so.
+  it("says in its comment what an update-types rule does not stop", () => {
+    const types = hold.rule["update-types"];
+    if (!types) return;
+    const prose = commentAbove(hold.rule["dependency-name"])
+      .split("\n")
+      .map((l) => l.replace(/^\s*#\s*/, ""))
+      .join(" ");
+    expect(prose).toContain("a Dependabot security update");
+    if (!types.includes("version-update:semver-major")) expect(prose).toContain("a major release");
   });
 
   it("keeps the held version in the lockfile", () => {
@@ -138,6 +164,27 @@ describe("dependency holds", () => {
     expect(expired({ recheck: "2027-01-11" }, day - 1)).toBe(false);
     expect(expired({ recheck: "2027-01-11" }, day)).toBe(true);
     expect(expired({ recheck: "2027-01-11" }, day + 86_400_000)).toBe(true);
+  });
+
+  // Date.parse gives NaN for a malformed day and `now >= NaN` is false forever, so a typo made when
+  // a hold is extended would keep it from ever expiring; 2027-02-30 would expire on 2 March.
+  it("refuses a re-check date that is not a real YYYY-MM-DD day", () => {
+    const later = Date.parse("2100-01-01T00:00:00.000Z");
+    for (const bad of [
+      "2027-1-11",
+      "2027-13-01",
+      "2027/01/11",
+      "2027-02-30",
+      "2027-02-29",
+      "2027-01-11T00:00Z",
+      " 2027-01-11",
+      "",
+    ]) {
+      expect(() => expired({ recheck: bad }, later), JSON.stringify(bad)).toThrow(
+        /not a real YYYY-MM-DD day/,
+      );
+    }
+    expect(expired({ recheck: "2028-02-29" }, later)).toBe(true); // a leap day is a real day
   });
 
   it("compares plain versions numerically", () => {
