@@ -790,5 +790,8 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   failed 2 times in 300 runs under load before the fix. Fixed test-first (`b675cbf`): ENOTCONN counts
   as the reader gone; unit cases for both codes before and after the first write, and a process test
   whose preload forces the ENOTCONN on every run and platform; four mutants red (without ENOTCONN the
-  CLI crashed in 25 of 10 000 harness runs, with the fix in 0 of 10 000). Records: the QA register
-  § Registered after the round: QA-2-068, `CHANGELOG.md` (Fixed).
+  CLI crashed in 25 of 10 000 harness runs, with the fix in 0 of 10 000). The full gate ran locally
+  (lint, typecheck, format, links, the unit suite with the coverage gate, build, the process suite,
+  smoke) and in CI at `413fd23`, with the macOS job dispatched on the branch (48373082179, green).
+  Not merged. Records: the QA register § Registered after the round: QA-2-068, `CHANGELOG.md`
+  (Fixed).
