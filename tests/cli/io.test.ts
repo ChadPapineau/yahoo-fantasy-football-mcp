@@ -97,47 +97,81 @@ describe("io helpers", () => {
   });
 });
 
-/** A stdout whose reader went away: every write fails with EPIPE, as a pipe to `head` does. */
+/**
+ * A stdout whose reader went away: the first `accepted` writes go through, every later one fails
+ * with `code`. EPIPE is what a pipe to `head` gives; ENOTCONN is what macOS gives now and then when
+ * stdout is a Unix-domain socket (a Node parent's `stdio: "pipe"`) whose reader closes during a write
+ * (QA-2-068).
+ */
 class ClosedPipe extends Writable {
-  /** An 'error' was emitted with no listener — in a real process, an unhandled crash with a stack. */
+  /**
+   * An 'error' emitted with no listener, or one whose listener threw: in a real process, an uncaught
+   * exception, a stack on stderr and exit 1.
+   */
   unhandled = 0;
   writes = 0;
+  failures = 0;
+  readonly code: string;
+  readonly accepted: number;
+  constructor(code = "EPIPE", accepted = 0) {
+    super();
+    this.code = code;
+    this.accepted = accepted;
+  }
   override _write(_c: unknown, _e: BufferEncoding, cb: (e?: Error | null) => void): void {
     this.writes++;
-    cb(Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    if (this.writes <= this.accepted) {
+      cb();
+      return;
+    }
+    this.failures++;
+    cb(Object.assign(new Error(`write ${this.code}`), { code: this.code }));
   }
   override emit(event: string | symbol, ...args: unknown[]): boolean {
-    if (event === "error" && this.listenerCount("error") === 0) {
+    if (event !== "error") return super.emit(event, ...args);
+    if (this.listenerCount("error") === 0) {
       this.unhandled++;
       return false;
     }
-    return super.emit(event, ...args);
+    try {
+      return super.emit(event, ...args);
+    } catch {
+      this.unhandled++;
+      return false;
+    }
   }
 }
 
+/** Every command × the reader gone before the first write; the multi-write ones also after it. */
+const CLOSED_PIPE_CASES = ["EPIPE", "ENOTCONN"].flatMap((code) => [
+  ...["help", "version", "status", "doctor"].map((cmd) => ({ cmd, code, accepted: 0 })),
+  ...["status", "doctor"].map((cmd) => ({ cmd, code, accepted: 1 })),
+]);
+
 describe("a closed output pipe (`ff status | head -1`) [QA-1-055]", () => {
-  it.each([["help"], ["version"], ["status"], ["doctor"]])(
-    "%s ends quietly: no unhandled EPIPE, its own exit code",
-    async (cmd) => {
+  it.each(CLOSED_PIPE_CASES)(
+    "$cmd, every write after $accepted accepted failing with $code: ends quietly, no unhandled error, its own exit code [QA-2-068]",
+    async ({ cmd, code: errCode, accepted }) => {
       const s = sandbox();
       sb = s;
-      const stdout = new ClosedPipe();
+      const stdout = new ClosedPipe(errCode, accepted);
       const io = { ...makeIo(s), stdout };
       const code = await main([cmd], io);
       await new Promise((r) => setImmediate(r));
-      expect(stdout.writes).toBeGreaterThan(0);
+      expect(stdout.failures).toBeGreaterThan(0);
       expect(stdout.unhandled).toBe(0);
       expect([EXIT.OK, EXIT.ERROR]).toContain(code);
       if (cmd !== "doctor") expect(code).toBe(EXIT.OK);
     },
   );
-  it("a closed stderr is tolerated the same way", async () => {
+  it.each(["EPIPE", "ENOTCONN"])("a closed stderr (%s) is tolerated the same way", async (c) => {
     const s = sandbox();
     sb = s;
-    const stderr = new ClosedPipe();
+    const stderr = new ClosedPipe(c);
     const io = { ...makeIo(s), stderr };
     expect(await main(["nope"], io)).toBe(EXIT.USAGE);
     await new Promise((r) => setImmediate(r));
+    expect(stderr.failures).toBeGreaterThan(0);
     expect(stderr.unhandled).toBe(0);
   });
   it("any other output error is not swallowed", () => {
@@ -149,10 +183,11 @@ describe("a closed output pipe (`ff status | head -1`) [QA-1-055]", () => {
     tolerateClosedPipe(w);
     tolerateClosedPipe(w); // idempotent: one listener
     expect(w.listenerCount("error")).toBe(1);
-    expect(() => w.emit("error", Object.assign(new Error("disk"), { code: "EIO" }))).toThrow(
-      "disk",
-    );
-    expect(w.emit("error", Object.assign(new Error("gone"), { code: "EPIPE" }))).toBe(true);
+    for (const code of ["EIO", "ENOSPC", "EBADF"])
+      expect(() => w.emit("error", Object.assign(new Error("disk"), { code }))).toThrow("disk");
+    expect(() => w.emit("error", new Error("no code"))).toThrow("no code");
+    for (const code of ["EPIPE", "ENOTCONN", "ERR_STREAM_DESTROYED"])
+      expect(w.emit("error", Object.assign(new Error("gone"), { code }))).toBe(true);
   });
 });
 
