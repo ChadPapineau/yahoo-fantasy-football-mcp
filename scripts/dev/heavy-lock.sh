@@ -12,25 +12,37 @@
 # no longer wait for each other. What stays machine-wide is a free-memory check.
 #
 # - Mode. EXCLUSIVE (alone in this checkout): installs, updates and removals with any package
-#   manager, builds, any argument containing --coverage (after `--` too), --fix/--write/-u, and any
-#   command not known to only read. SHARED (alongside other shared jobs): the package.json scripts
-#   listed below as shared, `vitest run`, `tsc --noEmit`, `eslint`, `prettier --check`. Leading
-#   `env …`, `with-node.sh`, `fnm exec … --` and `npx` are looked through. HEAVY_LOCK_EXCLUSIVE=1
+#   manager, builds, any argument containing --coverage (after `--` too), an argument that makes a
+#   tool write (--fix…, --write, -w, -u, --update…, --init, -b, --build, -i, --incremental,
+#   `--noEmit false`), a non-empty UPDATE_* variable (the tests' switches that rewrite tracked
+#   files: UPDATE_EVALS, UPDATE_GOLDEN), and any command not known to only read. SHARED (alongside
+#   other shared jobs): the package.json scripts listed below as shared, `vitest run`,
+#   `tsc --noEmit`, `eslint`, `prettier --check|-c|--list-different|-l`. Looked through first:
+#   `env [-i] [-u NAME] [NAME=value…]`, `with-node.sh`, `heavy-lock.sh` and `fnm exec [options] [--]`;
+#   then `npm run|run-script|test|exec|x`, `npx`, `pnpm|yarn|bun run`. HEAVY_LOCK_EXCLUSIVE=1
 #   forces exclusive. The job sees HEAVY_LOCK_MODE=shared|exclusive. HEAVY_LOCK_DRY_RUN=1 prints
-#   "<mode> <reason> <lock dir>" (tab-separated) and runs nothing.
+#   "<mode> <reason> <lock dir> <settings>" (tab-separated) and runs nothing.
 # - Memory. While free memory (macOS: `sysctl -n kern.memorystatus_level`) is below
 #   HEAVY_LOCK_MIN_FREE_PCT (default 10), wait, polling every HEAVY_LOCK_MEM_POLL_S (10 s), at
 #   most HEAVY_LOCK_MEM_WAIT_S (1800 s), then start anyway with a warning. No reading (Linux, CI):
 #   no check. This comes first, so a job waiting on memory holds no claim and blocks nobody.
 # - Lock. <this checkout's git dir>/heavy-lock (each worktree has its own; HEAVY_LOCK_DIR
 #   overrides) holds one file per running job, named by this wrapper's pid: shared/<pid> or
-#   exclusive/<pid>. An exclusive job files its claim (new shared jobs wait from then on), then
-#   waits for the running shared jobs. A claim whose pid is dead (or, after a reboot, belongs to
-#   another program) is removed. Every wait ends after
-#   MAX_WAIT_S (default 5400): exit 75, naming the holders. Polls every HEAVY_LOCK_POLL_S (1 s).
-# - Signals. INT, TERM and HUP reach the job; the claim is kept until the job has exited, and the
-#   wrapper exits with the job's status (128 + the signal if it died of it). A signal before the
-#   job starts ends the wait (exit 128 + the signal).
+#   exclusive/<pid>. It holds the wrapper's start time, the command, and, once the job runs, the
+#   job's pid and start time. An exclusive job files its claim (new shared jobs wait from then
+#   on), then waits for the running shared jobs; every job looks again after filing, so two that
+#   file at the same moment never both go. A claim counts while its wrapper or its job runs (the
+#   same pid with the same start time, per `ps`); it is removed only on evidence that both have
+#   ended (`ps`, or `kill` where ps cannot run), so a crash, a reboot or a SIGKILL to the wrapper
+#   alone frees it once the job has ended too. A claim that cannot be filed ends the wrapper
+#   (exit 73). Every wait ends after MAX_WAIT_S (default 5400): exit 75, naming the holders.
+#   Polls every HEAVY_LOCK_POLL_S (1 s).
+# - Signals. INT, TERM and HUP go to the job and to every process under it, as Ctrl-C in a
+#   terminal reaches the whole foreground group: a prefix may die of a signal without passing it
+#   on (fnm does; npm does with HUP). The claim is kept until the job and every process the
+#   signal reached have exited (the wait for those ends after MAX_WAIT_S); the wrapper exits with
+#   the job's status (128 + the signal if it died of it). A signal before the job starts ends the
+#   wait (exit 128 + the signal).
 # - Nested calls (a job calling this wrapper again) run at once under the outer claim
 #   (HEAVY_LOCK_HELD). An exclusive command inside a shared job is refused (exit 75): it would
 #   wait for its own parent forever. Run it on its own, or the outer job with HEAVY_LOCK_EXCLUSIVE=1.
@@ -47,13 +59,14 @@ EXCLUSIVE_SCRIPTS=(build format test:coverage build:skills)
 (( $# )) || { print -u2 "usage: heavy-lock.sh <command> [args…]"; exit 64 }
 : ${MAX_WAIT_S:=5400} ${HEAVY_LOCK_POLL_S:=1} ${HEAVY_LOCK_MIN_FREE_PCT:=10}
 : ${HEAVY_LOCK_MEM_WAIT_S:=1800} ${HEAVY_LOCK_MEM_POLL_S:=10}
-for v in MAX_WAIT_S HEAVY_LOCK_POLL_S HEAVY_LOCK_MIN_FREE_PCT HEAVY_LOCK_MEM_WAIT_S HEAVY_LOCK_MEM_POLL_S; do
-  [[ ${(P)v} == [0-9]##(.[0-9]##|) ]] || { print -u2 "heavy-lock: $v must be a number, not '${(P)v}'"; exit 64 }
+SETTINGS=(MAX_WAIT_S HEAVY_LOCK_POLL_S HEAVY_LOCK_MIN_FREE_PCT HEAVY_LOCK_MEM_WAIT_S HEAVY_LOCK_MEM_POLL_S)
+for v in $SETTINGS; do
+  [[ ${(P)v} == [0-9]##(.[0-9]##|) ]] || { print -ru2 -- "heavy-lock: $v must be a number, not '${(P)v}'"; exit 64 }
 done
 LOCK=${HEAVY_LOCK_DIR:-}
 if [[ -z $LOCK ]]; then
   LOCK=$(git -C "${0:A:h}" rev-parse --absolute-git-dir 2>/dev/null)/heavy-lock ||
-    { print -u2 "heavy-lock: ${0:A:h} is not in a git checkout; set HEAVY_LOCK_DIR"; exit 64 }
+    { print -ru2 -- "heavy-lock: ${0:A:h} is not in a git checkout; set HEAVY_LOCK_DIR"; exit 64 }
 fi
 LOCK=${LOCK:A}
 
@@ -69,12 +82,10 @@ flags() { # skip leading switches that change nothing; 1 when an unknown option 
     shift a
   done
 }
-tool() { # a tool run directly: $a is its argv
+tool() { # a tool run directly: $a is its argv (the arguments that write were handled before)
   case ${a[1]:t} in
     (vitest) [[ ${a[2]:-} == run ]] || (( ${a[(Ie)--run]} )) || return; why="vitest run" ;;
-    (tsc) (( ${a[(Ie)--noEmit]} )) || return
-      (( ${a[(Ie)-b]} + ${a[(Ie)--build]} + ${a[(Ie)-i]} + ${a[(Ie)--incremental]} )) && return
-      why="tsc --noEmit" ;;
+    (tsc) (( ${a[(Ie)--noEmit]} )) || return; why="tsc --noEmit" ;;
     (eslint) why="eslint without --fix" ;;
     (prettier) (( ${a[(Ie)--check]} + ${a[(Ie)-c]} + ${a[(Ie)--list-different]} + ${a[(Ie)-l]} )) || return
       why="prettier --check" ;;
@@ -84,26 +95,40 @@ tool() { # a tool run directly: $a is its argv
 }
 classify() {
   local -a a=("$@")
+  local x prev=
   mode=exclusive why="unclassified: $*"
   [[ ${HEAVY_LOCK_EXCLUSIVE:-} == 1 ]] && { why="HEAVY_LOCK_EXCLUSIVE=1"; return }
+  for x in ${(k)parameters[(I)UPDATE_*]}; do # the tests' switches that rewrite tracked files
+    [[ ${parameters[$x]} == *export* && -n ${(P)x} ]] && { why="writes files: $x=${(P)x}"; return }
+  done
   while (( $#a )); do # look through wrapper prefixes
     case ${a[1]:t} in
       (with-node.sh|heavy-lock.sh) shift a ;;
       (env) shift a
         while [[ ${a[1]:-} == (-i|-|--|[A-Za-z_][A-Za-z0-9_]#=*) || ${a[1]:-} == -u && $#a -ge 2 ]]; do
+          [[ ${a[1]} == UPDATE_*=?* ]] && { why="writes files: ${a[1]}"; return }
           [[ ${a[1]} == -u ]] && shift a
           shift a
         done ;;
       (fnm) [[ ${a[2]:-} == exec ]] || break
         shift 2 a
-        while [[ ${a[1]:-} == -* ]]; do [[ ${a[1]} == -- ]] && { shift a; break }; shift a; done ;;
+        while [[ ${a[1]:-} == -* ]]; do
+          case ${a[1]} in
+            (--) shift a; break ;;
+            (--using|--node-dist-mirror|--fnm-dir|--log-level|--arch|--version-file-strategy)
+              (( $#a >= 2 )) && shift 2 a || shift a ;; # an option and its value
+            (*) shift a ;;
+          esac
+        done ;;
       (*) break ;;
     esac
   done
-  local x
   for x in "${a[@]}"; do # an argument that writes settles it, wherever it stands (after -- too)
     [[ $x == *--coverage* ]] && { why="coverage argument $x"; return }
-    [[ $x == (--fix*|--write|-u|--update*) ]] && { why="writes files: $x"; return }
+    [[ $x == (--fix*|--write|-w|-u|--update*|--init|-b|--build|-i|--incremental) ]] &&
+      { why="writes files: $x"; return }
+    [[ ${prev:l} == --noemit && ${x:l} == false ]] && { why="writes files: $prev $x"; return }
+    prev=$x
   done
   local cmd=${a[1]:-}; (( $#a )) && shift a
   case ${cmd:t} in
@@ -122,7 +147,11 @@ classify() {
   esac
 }
 classify "$@"
-[[ ${HEAVY_LOCK_DRY_RUN:-} == 1 ]] && { print -r -- "$mode"$'\t'"$why"$'\t'"$LOCK"; exit 0 }
+if [[ ${HEAVY_LOCK_DRY_RUN:-} == 1 ]]; then
+  s=(); for v in $SETTINGS; do s+=("$v=${(P)v}"); done
+  print -r -- "$mode"$'\t'"$why"$'\t'"$LOCK"$'\t'"$s"
+  exit 0
+fi
 
 # --- a nested call runs at once under the claim of the wrapper that started its parent job -------
 if [[ ${HEAVY_LOCK_HELD:-} == <->:* && ${HEAVY_LOCK_HELD#*:} == "$LOCK" ]]; then
@@ -131,7 +160,7 @@ if [[ ${HEAVY_LOCK_HELD:-} == <->:* && ${HEAVY_LOCK_HELD#*:} == "$LOCK" ]]; then
   [[ -e $LOCK/shared/$outer ]] && outer_mode=shared
   if [[ -n $outer_mode ]] && kill -0 $outer 2>/dev/null; then
     if [[ $mode == exclusive && $outer_mode == shared ]]; then
-      print -u2 "heavy-lock: refusing an exclusive job ($why) inside a shared one (pid $outer):" \
+      print -ru2 -- "heavy-lock: refusing an exclusive job ($why) inside a shared one (pid $outer):" \
         "it would wait for its own parent. Run it on its own, or the outer job with HEAVY_LOCK_EXCLUSIVE=1."
       exit 75
     fi
@@ -142,32 +171,72 @@ fi
 
 # --- helpers --------------------------------------------------------------------------------------
 nap() { integer cs=$(( $1 * 100 )); zselect -t $(( cs > 0 ? cs : 1 )) }
-alive() { # a claim's pid counts only while it runs this script: the lock outlives a crash or a
-  kill -0 $1 2>/dev/null || return 1 # reboot, after which the pid may belong to another program
-  (( $+commands[ps] )) || return 0
-  [[ $(ps -ww -o command= -p $1 2>/dev/null) == *heavy-lock* ]]
+started() { # started <pid>: when it started, per ps (UTC, C locale, single spaces); else ps's status
+  local s; s=$(LC_ALL=C TZ=UTC ps -o lstart= -p $1 2>/dev/null) || return
+  [[ -n ${s//[[:space:]]/} ]] || return 2
+  print -r -- ${(j: :)${=s}}
+}
+alive() { # alive <pid> <start>: false only on evidence that this process has ended
+  local now; now=$(started $1)
+  case $? in
+    (0) [[ -z $2 || $now == "$2" ]] ;; # the same process (no start recorded: whatever has the pid)
+    (1) return 1 ;; # ps ran and found no such process
+    (*) [[ $(LC_ALL=C; kill -0 $1 2>&1) != *'no such process'* ]] ;; # ps cannot run: kill decides
+  esac
+}
+running() { # running <claim>: 0 while its wrapper or its job runs, 1 once both have ended, 2 if gone
+  [[ -r $1 ]] || return 2
+  local -a l w; local x s= j= js=
+  { l=("${(@f)$(<$1)}") } 2>/dev/null
+  for x in $l; do
+    case $x in
+      (start\ *) s=${x#start } ;;
+      (job\ *) w=(${=x}); j=${w[2]:-} js=${(j: :)w[3,-1]} ;;
+    esac
+  done
+  alive ${1:t} "$s" || { [[ $j == <-> ]] && alive $j "$js" }
 }
 live() { # live <kind>: $held = the other jobs' live claims of that kind; stale ones are removed
   held=()
   local f
   for f in $LOCK/$1/<->(N); do
     [[ ${f:t} == $$ ]] && continue
-    if alive ${f:t}; then held+=($f)
-    else rm -f -- $f && print -u2 "heavy-lock: removed a stale $1 claim (pid ${f:t} is not running it)"; fi
+    running $f
+    case $? in
+      (0) held+=($f) ;;
+      (1) rm -- $f 2>/dev/null && # only the job that removed it says so
+            print -ru2 -- "heavy-lock: removed a stale $1 claim (pid ${f:t} and its job have ended)" ;;
+    esac
   done
 }
-holders() { local f; local -a h; for f in $held; do h+=("pid ${f:t} (${f:h:t}): $(cat -- $f 2>/dev/null)"); done; print -rn -- ${(j:; :)h} }
+holders() {
+  local f; local -a h l c
+  for f in $held; do
+    { l=("${(@f)$(<$f)}") } 2>/dev/null; c=(${(M)l:#cmd *})
+    h+=("pid ${f:t} (${f:h:t}): ${${c[1]:-}#cmd }")
+  done
+  print -rn -- ${(j:; :)h}
+}
 pause() { # one poll of a lock wait, ended after MAX_WAIT_S
-  local e=$(( SECONDS - t0 ))
+  local -F e=$(( SECONDS - t0 ))
   if (( e >= MAX_WAIT_S )); then
-    print -u2 "heavy-lock: gave up after ${e%.*}s waiting for $1; held by: $(holders)"
+    print -ru2 -- "heavy-lock: gave up after ${e%.*}s waiting for $1; held by: $(holders)"
     exit 75
   fi
   if (( e >= note )); then
-    print -u2 "heavy-lock: waiting for $1 (${e%.*}s so far) — held by: $(holders)"
+    print -ru2 -- "heavy-lock: waiting for $1 (${e%.*}s so far) — held by: $(holders)"
     (( note += 300 ))
   fi
   nap $(( HEAVY_LOCK_POLL_S * (0.5 + RANDOM / 65536.0) )) # jittered, so two jobs do not keep colliding
+}
+file() { # file <kind>: this job's claim; a claim that cannot be written ends the wrapper
+  { print -r -- "start $me"$'\n'"cmd ${(j: :)${(@q+)argv_}}" > $LOCK/$1/$$ } 2>/dev/null ||
+    { print -ru2 -- "heavy-lock: cannot file a claim in $LOCK/$1"; exit 73 }
+}
+gate() { # test seam, inert unless set: hold before filing a claim until the file exists
+  [[ -n ${HEAVY_LOCK_TEST_GATE:-} ]] || return 0
+  : >> $HEAVY_LOCK_TEST_GATE.reached
+  until [[ -e $HEAVY_LOCK_TEST_GATE ]]; do nap 0.02; done
 }
 free_pct() { # free memory in %, or nothing where the machine does not say
   local v=
@@ -184,17 +253,18 @@ trap 'rm -f -- $LOCK/shared/$$ $LOCK/exclusive/$$' EXIT
 trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 
 # --- memory first: no claim is held while waiting on it -------------------------------------------
+typeset -F e
 free=$(free_pct)
 if [[ -n $free ]] && (( free < HEAVY_LOCK_MIN_FREE_PCT )); then
   t0=$SECONDS note=0
   while [[ -n $free ]] && (( free < HEAVY_LOCK_MIN_FREE_PCT )); do
     e=$(( SECONDS - t0 ))
     if (( e >= HEAVY_LOCK_MEM_WAIT_S )); then
-      print -u2 "heavy-lock: free memory still ${free}% after ${e%.*}s; starting anyway: $*"
+      print -ru2 -- "heavy-lock: free memory still ${free}% after ${e%.*}s; starting anyway: $*"
       break
     fi
     if (( e >= note )); then
-      print -u2 "heavy-lock: free memory ${free}% < ${HEAVY_LOCK_MIN_FREE_PCT}%; waiting (${e%.*}s so far, at most ${HEAVY_LOCK_MEM_WAIT_S}s) before: $*"
+      print -ru2 -- "heavy-lock: free memory ${free}% < ${HEAVY_LOCK_MIN_FREE_PCT}%; waiting (${e%.*}s so far, at most ${HEAVY_LOCK_MEM_WAIT_S}s) before: $*"
       (( note += 300 ))
     fi
     nap $HEAVY_LOCK_MEM_POLL_S
@@ -203,13 +273,15 @@ if [[ -n $free ]] && (( free < HEAVY_LOCK_MIN_FREE_PCT )); then
 fi
 
 # --- take our turn ---------------------------------------------------------------------------------
-mkdir -p $LOCK/shared $LOCK/exclusive || exit 1
+mkdir -p $LOCK/shared $LOCK/exclusive 2>/dev/null ||
+  { print -ru2 -- "heavy-lock: cannot make the lock directory $LOCK"; exit 73 }
+argv_=("$@") me=$(started $$) # what the claim records: the command, and who runs it
 t0=$SECONDS note=0
 if [[ $mode == shared ]]; then
-  while :; do # file a claim only while no exclusive job has one; check again after filing
+  while :; do # file a claim only while no exclusive job has one; look again after filing
     live exclusive
     if (( ! $#held )); then
-      print -r -- "$*" > $LOCK/shared/$$
+      gate; file shared
       live exclusive
       (( $#held )) || break
       rm -f -- $LOCK/shared/$$ # an exclusive job filed at the same moment: it goes first
@@ -220,7 +292,7 @@ else
   while :; do
     live exclusive
     if (( ! $#held )); then
-      print -r -- "$*" > $LOCK/exclusive/$$
+      gate; file exclusive
       live exclusive
       (( $#held )) || break
       rm -f -- $LOCK/exclusive/$$ # two exclusive jobs filed at once: both step back and retry
@@ -232,19 +304,54 @@ fi
 
 # --- run the job; pass INT, TERM and HUP on; keep the claim until it exits --------------------------
 export HEAVY_LOCK_MODE=$mode HEAVY_LOCK_HELD=$$:$LOCK
-job= trapped=0 pending=()
-forward() { trapped=1; if [[ -n $job ]]; then kill -$1 $job 2>/dev/null; else pending+=($1); fi }
+job= ended=0 trapped=0 pending=() reached=()
+under() { # reply = the given pids and every process under them
+  local -A kids; local p pp; local -a q=($@)
+  LC_ALL=C ps -A -o pid=,ppid= 2>/dev/null | while read -r p pp; do kids[$pp]+=" $p"; done
+  reply=()
+  while (( $#q )); do
+    p=$q[1]; shift q
+    (( p > 1 )) || continue
+    reply+=($p) q+=(${=kids[$p]:-})
+  done
+  reply=(${(u)reply})
+}
+forward() { # a signal goes to the job and every process under it, which are remembered
+  trapped=1
+  [[ -n $job ]] || { pending+=($1); return }
+  local -a from=(${reached:#$job}); (( ended )) || from+=($job)
+  under $from; reached=($reply)
+  (( $#reached )) && kill -$1 $reached 2>/dev/null
+}
 trap 'forward INT' INT; trap 'forward TERM' TERM; trap 'forward HUP' HUP
 # a background job of a script would start with INT and QUIT ignored and stdin on /dev/null: undo both
 if { : <&0 } 2>/dev/null; then ( trap - INT QUIT; exec "$@" ) <&0 &
 else ( trap - INT QUIT; exec "$@" ) & fi
 job=$!
-for s in $pending; do kill -$s $job 2>/dev/null; done
+# the claim names the job too, so it still counts if the wrapper alone is killed (SIGKILL)
+{ print -r -- "job $job $(started $job)" >> $LOCK/$mode/$$ } 2>/dev/null
+for s in $pending; do forward $s; done
 wait $job; st=$?
 while (( trapped && st > 128 )); do # a signal may have cut the wait short: wait for the job itself
   trapped=0
   wait $job 2>/dev/null; rc=$?
   (( rc == 127 )) && ! kill -0 $job 2>/dev/null && break # it had already ended: $st is its status
   st=$rc
+done
+ended=1
+# a process a signal reached may outlive the job (its parent died without passing the signal on):
+# the claim stays until those have ended too, at most MAX_WAIT_S
+t0=$SECONDS note=0
+while left=(); for p in ${reached:#$job}; do kill -0 $p 2>/dev/null && left+=($p); done; (( $#left )); do
+  e=$(( SECONDS - t0 ))
+  if (( e >= MAX_WAIT_S )); then
+    print -ru2 -- "heavy-lock: gave up after ${e%.*}s waiting for the job's processes $left to exit"
+    break
+  fi
+  if (( e >= note )); then
+    print -ru2 -- "heavy-lock: the job has exited; its processes $left are still running, so the claim stays"
+    (( note += 300 ))
+  fi
+  nap $HEAVY_LOCK_POLL_S
 done
 exit $st
