@@ -125,13 +125,34 @@ install script in its manifest or tarball (`npm` would not run one anyway).
 
 ## Holds
 
-| Rule (`.github/dependabot.yml`) | Re-check | Reason |
-|---|---|---|
-| `hyparquet`, minor and patch | 2027-01-11 | the owner's hold through the fantasy playoffs |
-| `eslint-plugin-import-x` `>=4.19.0` | 2027-01-11 | the lint-time download above |
-| `unrs-resolver` `>=1.13.0` | 2027-01-11 | the same, should it arrive on its own |
+| Rule (`.github/dependabot.yml`) | Re-check | Reason | What it does not stop |
+|---|---|---|---|
+| `hyparquet`, minor and patch | 2027-01-11 | the owner's hold through the fantasy playoffs | minor and patch version updates only: a Dependabot security update or a major release still opens a PR, which needs the owner's decision during the hold |
+| `eslint-plugin-import-x` `>=4.19.0` | 2027-01-11 | the lint-time download above | — it stops security updates to those versions too |
+| `unrs-resolver` `>=1.13.0` | 2027-01-11 | the same, should it arrive on its own | — the same |
+
+The two kinds of rule differ for security updates, which are on for this repository (QA-2-019).
+Dependabot applies only `versions` to a security update (dependabot-core,
+`IgnoreCondition#ignored_versions` returns `versions` alone when `security_updates_only`), so the
+`update-types` rule on `hyparquet` lets a security update through, while the two `versions` rules
+stop one: an advisory fixed only in `eslint-plugin-import-x` 4.19.0 or later, or `unrs-resolver`
+1.13.0 or later, opens no PR. The Dependabot alert and CI's full-tree `npm audit` still report it,
+and that is the earlier re-check trigger above.
 
 `tests/lint/dependency-holds.test.ts` lists each hold with its date: from that date (UTC) it fails
-and names the rule to revisit, and until then it checks that the rule is in `dependabot.yml`, that
-its comment carries the same date, and that the lockfile keeps the held version. 2027-01-11 is a
-Monday, so the weekly scheduled `ci` run fails that morning if the holds are still in place.
+and names the rule to revisit, and until then it checks that the date is a real YYYY-MM-DD day (a
+mistyped date fails at once; `Date.parse` would make it never expire), that the rule is in
+`dependabot.yml`, that its comment carries the same date and, for an `update-types` rule, says what
+the rule does not stop, and that the lockfile keeps the held version. 2027-01-11 is a Monday, so the
+weekly scheduled `ci` run fails that morning if the holds are still in place.
+
+## Review of the branch
+
+A supply-chain review of `build/deps-2026-12` at `81b4474` found three low items, each reproduced
+and fixed on the branch:
+
+| Id | Finding | Fix |
+|---|---|---|
+| SC-1 | The hold test passed forever if a re-check date was mistyped: `Date.parse("2027-1-11T00:00:00.000Z")` is NaN and `now >= NaN` is always false, so with the clock moved to 2028-06-01 the `hyparquet` hold still passed all its tests; `2027-02-30` would have expired on 2 March. | `expired()` throws unless the date parses and prints back as the same day; each hold has a case for its date, and a unit case refuses eight malformed or impossible dates (`2027-1-11`, `2027-13-01`, `2027/01/11`, `2027-02-30`, `2027-02-29` and three more) and accepts 2028-02-29. A typo now fails at once, before the date. Three mutants red (no check, no round trip, no finite check). |
+| SC-2 | The `hyparquet` rule does not stop a security update or a major release, and the records called it a hold without saying so. | The rule's comment, the table above, `CHANGELOG.md` and `docs/HANDOFF.md` say so; the test requires an `update-types` hold's comment to name both. The rule is unchanged (minor and patch, as decided): a security fix for the runtime parser surfaces as a PR for the owner's decision. Two mutants red (the caveat removed; the major release removed). |
+| SC-3 | `docs/HANDOFF.md` dated PR #12's closure 2026-11-02 (it was 2026-11-09, superseded by the next weekly group) and its checklist still asked to rebase and merge it, with no item for this round's open steps. | Corrected; the checklist closes #12 and lists the merge of this branch with PRs #16 and #19, PR #18's review and the 2027-01-11 re-check. |

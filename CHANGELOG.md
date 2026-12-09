@@ -181,11 +181,13 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   dynamic code, native and WASM loading, publisher and maintainers — with a verdict for each in
   `docs/qa/2026-12-09-dependency-review.md`; `npm audit signatures` verifies all 169 packages. The
   update clears the moderate dev-tree advisories on minimatch 10 (minimatch 11.0.12). **Held, with
-  Dependabot ignore rules re-checked on 2027-01-11:** `hyparquet` (minor and patch) through the
-  fantasy playoffs; `eslint-plugin-import-x` 4.19.0 and later and `unrs-resolver` 1.13.0 and later,
-  because `unrs-resolver` 1.13 downloads and loads a native binding from outside the lockfile at lint
-  time whenever the locked one does not load. `tests/lint/dependency-holds.test.ts` fails from the
-  re-check date, naming the rule to revisit. typescript-eslint 8.75's `no-deprecated` reports zod's
+  Dependabot ignore rules re-checked on 2027-01-11:** `hyparquet` (minor and patch version updates;
+  a Dependabot security update or a major release still opens a PR, for the owner's decision) through
+  the fantasy playoffs; `eslint-plugin-import-x` 4.19.0 and later and `unrs-resolver` 1.13.0 and
+  later, because `unrs-resolver` 1.13 downloads and loads a native binding from outside the lockfile
+  at lint time whenever the locked one does not load. `tests/lint/dependency-holds.test.ts` fails
+  from the re-check date, naming the rule to revisit, and at once if a date is not a real YYYY-MM-DD
+  day. typescript-eslint 8.75's `no-deprecated` reports zod's
   deprecated `message` parameter, so 33 schemas pass their issue text as `error` (zod treats both
   alike; `tests/mcp/custom-issue-messages.test.ts` pins the texts no other test pinned). No visible
   change.
