@@ -859,4 +859,8 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   signals not passed on, a nested call waiting for its own parent, `--coverage` after `--` read as
   shared, and the memory check ignored. CI's ubuntu runner had no zsh (the eight zsh-only
   `commit-paths.sh` tests were skipped in `main`'s green run of 2026-11-23); the `test` job now
-  installs zsh 5.9-6ubuntu2, so those run in CI as well.
+  installs zsh 5.9-6ubuntu2, so those run in CI as well. The local gate ran with heavy steps through
+  the new wrapper (lint, typecheck, format check, links, Skills check, unit suite with coverage and
+  the coverage re-check, build, process suite, smoke). CI on `2856077`: `ci`, `docs` and `secrets`
+  green; the `test` job's log shows zsh 5.9-6ubuntu2 installed, `heavy-lock.test.ts` 96 of 96 run
+  and `commit-guards.test.ts` 38 of 38 (5 tests skipped in the whole suite, 13 before).
