@@ -14,6 +14,10 @@
 # - Concurrency cancels superseded runs for PRs and for pushes to any branch but main (a build branch
 #   pushes many commits; only the newest needs a verdict); a run on main is never cancelled — a
 #   cancelled run on main is a commit without a verdict (as docs.yml).
+# - test: the runner image has no zsh, and the scripts/dev wrappers are zsh scripts that
+#   tests/lint/heavy-lock.test.ts and commit-guards.test.ts run, so the job installs it from the
+#   Ubuntu archive at an exact version (noble's only build; not Dependabot-managed — bump with the
+#   runner image), without recommended packages.
 # - smoke: the MCP Inspector CLI is pinned EXACTLY (npx pins are not Dependabot-managed — bump
 #   deliberately) and runs from $RUNNER_TEMP with npm_config_ignore_scripts=true, so neither the
 #   project .npmrc nor an install script of the Inspector's own tree is involved. It drives the built
@@ -94,6 +98,11 @@ jobs:
           package-manager-cache: false
       - name: Install (lockfile only, no lifecycle scripts)
         run: npm ci
+      - name: Install zsh (the scripts/dev wrappers are zsh scripts; their tests run them)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends zsh=5.9-6ubuntu2 zsh-common=5.9-6ubuntu2
+          zsh --version
       - name: Tests with coverage (vitest thresholds, plan 05 §7)
         run: npm run test:coverage
       - name: Coverage gate, independent re-check (per-file 100 % modules)
