@@ -49,7 +49,14 @@ no Yahoo API access, so the product runs on `ManualLeagueProvider` (league setti
   `~/Desktop`); both commit paths refuse to add a conflict-copy name anyway.
 - Node through `scripts/dev/with-node.sh <cmd>` (Node from `.nvmrc` via fnm; the machine's global
   default is left alone). Heavy jobs (`npm ci`/`install`, full test/coverage, `build`, process
-  tests) through `scripts/dev/heavy-lock.sh scripts/dev/with-node.sh <cmd>` — one at a time.
+  tests, smoke) through `scripts/dev/heavy-lock.sh scripts/dev/with-node.sh <cmd>`. The jobs of
+  one checkout share its `node_modules/`, `dist/` and `coverage/`, so a job that rewrites them (an
+  install, a build, a coverage run, or any command the wrapper does not know to only read) runs
+  alone in that checkout, while jobs that only read them (`npm test`, `test:process`, `smoke`,
+  `typecheck`, `lint`, `format:check`, the `check:*` scripts) run side by side. Jobs in other
+  checkouts and worktrees never wait for each other; any job waits (30 min at most) while free
+  memory is under 10 %. `HEAVY_LOCK_EXCLUSIVE=1` makes a job run alone; the script's header has
+  the rules.
 - Build work happens on a `build/*` branch; it merges to `main` only when the full gate is green.
   Never force-push. Never commit on `main` during a build.
 - Other changes may be in progress in the same checkout: keep to the paths your change touches;
