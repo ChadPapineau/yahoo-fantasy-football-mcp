@@ -50,13 +50,15 @@ no Yahoo API access, so the product runs on `ManualLeagueProvider` (league setti
 - Node through `scripts/dev/with-node.sh <cmd>` (Node from `.nvmrc` via fnm; the machine's global
   default is left alone). Heavy jobs (`npm ci`/`install`, full test/coverage, `build`, process
   tests, smoke) through `scripts/dev/heavy-lock.sh scripts/dev/with-node.sh <cmd>`. The jobs of
-  one checkout share its `node_modules/`, `dist/` and `coverage/`, so a job that rewrites them (an
-  install, a build, a coverage run, or any command the wrapper does not know to only read) runs
-  alone in that checkout, while jobs that only read them (`npm test`, `test:process`, `smoke`,
-  `typecheck`, `lint`, `format:check`, the `check:*` scripts) run side by side. Jobs in other
-  checkouts and worktrees never wait for each other; any job waits (30 min at most) while free
-  memory is under 10 %. `HEAVY_LOCK_EXCLUSIVE=1` makes a job run alone; the script's header has
-  the rules.
+  one checkout share its `node_modules/`, `dist/` and `coverage/`, so a job that rewrites them or
+  other files jobs read (an install, a build, a coverage run, `--fix`/`--write`/`-u`, an
+  `UPDATE_EVALS`/`UPDATE_GOLDEN` regeneration, or any command the wrapper does not know to only
+  read) runs alone in that checkout, while jobs that only read them (`npm test`, `test:process`,
+  `smoke`, `typecheck`, `lint`, `format:check`, the `check:*` scripts) run side by side. Jobs in
+  other checkouts and worktrees never wait for each other. On macOS a job waits (30 min at most)
+  before it starts while free memory is under 10 %; where the machine gives no reading, and for a
+  nested call, there is no such check. `HEAVY_LOCK_EXCLUSIVE=1` makes a job run alone; the
+  script's header has the rules.
 - Build work happens on a `build/*` branch; it merges to `main` only when the full gate is green.
   Never force-push. Never commit on `main` during a build.
 - Other changes may be in progress in the same checkout: keep to the paths your change touches;
