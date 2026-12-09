@@ -1,7 +1,8 @@
 // serve.test.ts — `ff serve` in-process (plan 03 §1): the composition root answers JSON-RPC on the
 // given stdout only, logs JSON lines on stderr only, exits 0 on stdin EOF / stdout EPIPE / SIGHUP
 // with the store closed, 2 on bad usage/config/unsafe cache dir, 1 on a newer store or a failed close;
-// and the helpers (frontmatter, package texts, overrides, weather mapping).
+// keeps serving when nobody reads its stderr; and the helpers (frontmatter, package texts, overrides,
+// weather mapping).
 import {
   chmodSync,
   mkdirSync,
@@ -13,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   EXIT,
@@ -197,6 +198,71 @@ describe("serve: lifecycle", () => {
     h.stdin.end();
     expect(await done).toBe(EXIT.error);
     expect(h.err.join("\n")).toContain("store.close_failed");
+  });
+});
+
+/**
+ * A stderr whose reader went away: every write fails with `code` (EPIPE from a closed pipe, ENOTCONN
+ * from a Unix-domain socket on macOS, or any other write error). `unhandled` counts an 'error'
+ * emitted with no listener, or one whose listener threw: in a real process, an uncaught exception.
+ */
+class DeadStderr extends Writable {
+  unhandled = 0;
+  failures = 0;
+  readonly code: string;
+  constructor(code: string) {
+    super();
+    this.code = code;
+  }
+  override _write(_c: unknown, _e: BufferEncoding, cb: (e?: Error | null) => void): void {
+    this.failures++;
+    cb(Object.assign(new Error(`write ${this.code}`), { code: this.code }));
+  }
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    if (event !== "error") return super.emit(event, ...args);
+    if (this.listenerCount("error") === 0) {
+      this.unhandled++;
+      return false;
+    }
+    try {
+      return super.emit(event, ...args);
+    } catch {
+      this.unhandled++;
+      return false;
+    }
+  }
+}
+
+describe("serve: a stderr nobody reads [QA-2-070]", () => {
+  it.each(["EPIPE", "ENOTCONN", "EIO"])(
+    "every stderr write failing with %s loses the log lines, not the server: initialize answered, exit 0 on stdin EOF",
+    async (code) => {
+      const stderr = new DeadStderr(code);
+      const done = serve(
+        { argv: [], env: h.env, stdin: h.stdin, stdout: h.stdout, stderr },
+        { signals: false, packageRoot: ROOT },
+      );
+      send(INIT);
+      await waitFor(() => h.out.length >= 1);
+      expect(JSON.parse(h.out[0] ?? "{}")).toMatchObject({ jsonrpc: "2.0", id: 1 });
+      h.stdin.end();
+      expect(await done).toBe(EXIT.ok);
+      await new Promise((r) => setImmediate(r));
+      expect(stderr.failures).toBeGreaterThan(0);
+      expect(stderr.unhandled).toBe(0);
+    },
+  );
+
+  it("its first line (a usage refusal, before the configuration is read) is tolerated too: exit 2", async () => {
+    const stderr = new DeadStderr("EPIPE");
+    const code = await serve(
+      { argv: ["--port", "1"], env: h.env, stdin: h.stdin, stdout: h.stdout, stderr },
+      { signals: false, packageRoot: ROOT },
+    );
+    expect(code).toBe(EXIT.config);
+    await new Promise((r) => setImmediate(r));
+    expect(stderr.failures).toBeGreaterThan(0);
+    expect(stderr.unhandled).toBe(0);
   });
 });
 
