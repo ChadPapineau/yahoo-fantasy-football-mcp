@@ -815,3 +815,15 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   PR; the rule's comment and the records say so now, and the test requires it of an `update-types`
   hold (two mutants red). SC-3: PR #12 was closed on 2026-11-09, not 2026-11-02, and the
   checklist no longer asks to merge it; it lists this round's open steps instead.
+- 2026-12-09 — **QA-2-068: the macOS `process` job's `| head -1` failure** (`build/fix-epipe-macos`,
+  from `main` at `96b07b0`). The scheduled `ci` run of 2026-11-30 at `2a8604e` (46492609650) got no
+  macOS runner (attempt 1's `process (macOS)` cancelled); its rerun on 2026-12-09 failed one test,
+  `status` piped into a reader that closes early, which exited 1. Root cause, reproduced on the
+  development Mac: a child started with Node's `stdio: "pipe"` writes to a Unix-domain socket, and
+  when the reader closes it mid-write macOS returns ENOTCONN now and then instead of EPIPE; QA-1-055's
+  handler rethrew every system error but EPIPE, so the command crashed with an uncaught exception. The test
+  failed 2 times in 300 runs under load before the fix. Fixed test-first (`b675cbf`): ENOTCONN counts
+  as the reader gone; unit cases for both codes before and after the first write, and a process test
+  whose preload forces the ENOTCONN on every run and platform; four mutants red (without ENOTCONN the
+  CLI crashed in 25 of 10 000 harness runs, with the fix in 0 of 10 000). Records: the QA register
+  § Registered after the round: QA-2-068, `CHANGELOG.md` (Fixed).

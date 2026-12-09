@@ -277,6 +277,13 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   passed: `src/domain/league/schedule-changes.ts` (held to 100 % of branches) reached 99.14 %,
   because only the random notification property ever made two changes fall at one instant, the
   case where the text decides which leads. A deterministic case now covers that tie (`99a2f14`).
+- **QA-2-068** — a command whose output reader closed during a write could still crash on macOS
+  (exit 1 and a Node stack) instead of ending quietly as QA-1-055 intends. Under a parent that reads
+  `ff` through Node's `stdio: "pipe"`, stdout is a Unix-domain socket, and macOS fails a write to it
+  after the reader closes with EPIPE as a rule and now and then with ENOTCONN, which the handler
+  rethrew. ENOTCONN now counts as the reader gone; any other output error is still raised. The
+  macOS `process` job's `| head -1` test failed on it on 2026-12-09; a process test now forces the
+  ENOTCONN on every platform (`b675cbf`).
 - **The season-fresh verification round (2026-10-14, SF-27 to SF-40 in the QA register; each fix
   has a regression test, mutation-checked):**
   - A run that found its season unpublished upstream (injuries from the May schedule release to the
