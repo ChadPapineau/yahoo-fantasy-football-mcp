@@ -115,19 +115,27 @@ export function defaultIo(): CliIo {
 const pipeGuarded = new WeakSet<NodeJS.WritableStream>();
 
 /**
+ * The output errors that mean the reader went away. EPIPE is a pipe's (`| head -1`). ENOTCONN is
+ * what macOS returns now and then instead when the output is a Unix-domain socket — what a Node or
+ * libuv parent's `stdio: "pipe"` gives a child — and the reader closes while a write is in progress
+ * (QA-2-068). ERR_STREAM_DESTROYED is a write to a stream already closed.
+ */
+const READER_GONE: ReadonlySet<unknown> = new Set(["EPIPE", "ENOTCONN", "ERR_STREAM_DESTROYED"]);
+
+/**
  * Makes a reader that closes early (`ff status | head -1`, `| less` then q) end the command's output
- * quietly instead of crashing it: the write fails with EPIPE, which a stream reports as an 'error'
- * EVENT — with no listener that is an unhandled exception, a Node stack and exit 1 (QA-1-055). The
- * command keeps running to its own end and exit code with nowhere to print (a refresh still
- * publishes, never killed mid-write). Any other output error is rethrown as before. `serve` never
- * gets this: there a closed stdout is the plan 03 §1.3 shutdown path. Idempotent per stream.
+ * quietly instead of crashing it: the write fails (`READER_GONE`), which a stream reports as an
+ * 'error' EVENT — with no listener, or a listener that throws, that is an uncaught exception, a Node
+ * stack and exit 1 (QA-1-055, QA-2-068). The command keeps running to its own end and exit code with
+ * nowhere to print (a refresh still publishes, never killed mid-write). Any other output error is
+ * rethrown as before. `serve` never gets this: there a closed stdout is the plan 03 §1.3 shutdown
+ * path. Idempotent per stream.
  */
 export function tolerateClosedPipe(stream: NodeJS.WritableStream): void {
   if (pipeGuarded.has(stream)) return;
   pipeGuarded.add(stream);
   stream.on("error", (e: unknown) => {
-    const code = (e as { code?: unknown } | null)?.code;
-    if (code === "EPIPE" || code === "ERR_STREAM_DESTROYED") return;
+    if (READER_GONE.has((e as { code?: unknown } | null)?.code)) return;
     throw e;
   });
 }

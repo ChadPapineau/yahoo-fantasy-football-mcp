@@ -8,12 +8,22 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(import.meta.dirname, "..", "..");
 const DIST = path.join(ROOT, "dist", "cli.js");
 const USE_DIST = process.env.FF_PROCESS_TEST_DIST === "1";
 const TSX = import.meta.resolve("tsx");
+/** A preload that fails every stdout write after the first with ENOTCONN (QA-2-068). */
+const STDOUT_ENOTCONN = pathToFileURL(
+  path.join(ROOT, "tests", "process", "fixtures", "stdout-enotconn.mjs"),
+).href;
+/**
+ * What a crash leaves on stderr: a write error's code, an unhandled 'error' event, an events frame,
+ * or the `Node.js v…` line Node prints under every uncaught exception.
+ */
+const CRASH_TRACE = /EPIPE|ENOTCONN|Unhandled 'error' event|node:events|^Node\.js v\d/m;
 
 interface Run {
   readonly code: number | null;
@@ -45,12 +55,27 @@ function tempRoot(): { dir: string; home: string; env: Record<string, string> } 
   };
 }
 
+/** The node argv for `ff <args>`, with `preload` (a module URL) imported first when given. */
+function ffArgv(args: readonly string[], preload?: string): string[] {
+  const pre = preload === undefined ? [] : ["--import", preload];
+  return USE_DIST
+    ? [...pre, DIST, ...args]
+    : ["--import", TSX, ...pre, path.join(ROOT, "src", "cli.ts"), ...args];
+}
+
 /** Runs `ff <args>` as a child process with exactly `env` (no inherited FF_* or CLAUDECODE). */
-function ff(args: readonly string[], env: Record<string, string>, cwd: string): Run {
-  const argv = USE_DIST
-    ? [DIST, ...args]
-    : ["--import", TSX, path.join(ROOT, "src", "cli.ts"), ...args];
-  const r = spawnSync(process.execPath, argv, { env, cwd, encoding: "utf8", timeout: 60_000 });
+function ff(
+  args: readonly string[],
+  env: Record<string, string>,
+  cwd: string,
+  preload?: string,
+): Run {
+  const r = spawnSync(process.execPath, ffArgv(args, preload), {
+    env,
+    cwd,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
@@ -142,10 +167,9 @@ describe("ff (process)", () => {
     "%s piped into a reader that closes early (`| head -1`): no EPIPE stack, a normal exit [QA-1-055]",
     async (...args) => {
       const t = tempRoot();
-      const argv = USE_DIST
-        ? [DIST, ...args]
-        : ["--import", TSX, path.join(ROOT, "src", "cli.ts"), ...args];
-      const child = spawn(process.execPath, argv, {
+      // stdio "pipe" gives the child a Unix-domain socket, not a pipe: on macOS a write racing the
+      // close fails now and then with ENOTCONN instead of EPIPE (QA-2-068; forced below)
+      const child = spawn(process.execPath, ffArgv(args), {
         env: t.env,
         cwd: t.dir,
         stdio: ["ignore", "pipe", "pipe"],
@@ -161,9 +185,27 @@ describe("ff (process)", () => {
           resolve(c);
         });
       });
-      expect(stderr).not.toMatch(/EPIPE|Unhandled 'error' event|node:events/);
-      expect(code === 0 || code === 1, `exit ${String(code)}`).toBe(true);
-      if (args[0] !== "doctor") expect(code).toBe(0);
+      expect(stderr).not.toMatch(CRASH_TRACE);
+      expect(code === 0 || code === 1, `exit ${String(code)}; stderr: ${stderr}`).toBe(true);
+      if (args[0] !== "doctor") expect(code, `stderr: ${stderr}`).toBe(0);
+    },
+    60_000,
+  );
+
+  it.each([["status"], ["doctor"], ["install-launchd", "--dry-run"]])(
+    "%s whose stdout writes after the first fail with ENOTCONN (macOS, the reader closed mid-write): no stack, a normal exit [QA-2-068]",
+    (...args) => {
+      const t = tempRoot();
+      const r = ff(args, t.env, t.dir, STDOUT_ENOTCONN);
+      const u = tempRoot();
+      const own = ff(args, u.env, u.dir); // the same command with a working stdout
+      // the first write went through and the later ones failed (the command writes several)
+      expect(r.stdout.length).toBeGreaterThan(0);
+      expect(r.stdout.length).toBeLessThan(own.stdout.length);
+      // no crash: the command carried on to its own end and exit code with nowhere to print
+      expect(r.stderr).not.toMatch(CRASH_TRACE);
+      expect(r.code, `stderr: ${r.stderr}`).toBe(own.code);
+      if (args[0] !== "doctor") expect(own.code).toBe(0);
     },
     60_000,
   );
