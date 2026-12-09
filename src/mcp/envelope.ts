@@ -870,7 +870,7 @@ export const PRINTABLE_RE = /^[^\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Default_Ignorable_Cod
 
 /** Model-supplied free text with a cap (trade notes, record notes, claims): printable, capped. */
 export function boundedTextSchema(maxChars: number) {
-  return z.string().max(maxChars).regex(PRINTABLE_RE, { message: "unprintable_characters" });
+  return z.string().max(maxChars).regex(PRINTABLE_RE, { error: "unprintable_characters" });
 }
 
 /** An input source tag: a dataset source id (`nflverse:schedules`) or a plain tag (`manual`, `engine`). */
@@ -988,7 +988,7 @@ export const distSchema = z
     basis: z.enum(["position_cv", "player_sim"]),
   })
   .refine((d) => d.p10 <= d.p25 && d.p25 <= d.p50 && d.p50 <= d.p75 && d.p75 <= d.p90, {
-    message: "quantiles_not_monotone",
+    error: "quantiles_not_monotone",
   });
 
 /** One analytics `data.inputs[]` row / confidence input. */
@@ -1001,9 +1001,9 @@ export const inputFreshnessSchema = z.strictObject({
 
 const playerKeyRef = z
   .string()
-  .max(KEY_MAX_CHARS.player, { message: INVALID_KEY_MESSAGE })
+  .max(KEY_MAX_CHARS.player, { error: INVALID_KEY_MESSAGE })
   .refine((k) => YAHOO_KEY_RE.player.test(k) || MANUAL_KEY_RE.player.test(k), {
-    message: INVALID_KEY_MESSAGE,
+    error: INVALID_KEY_MESSAGE,
   });
 const slotSchema = z.string().regex(SLOT_NAME_RE);
 
@@ -1011,13 +1011,13 @@ const slotSchema = z.string().regex(SLOT_NAME_RE);
 export const recSubjectSchema = z
   .strictObject({
     player_key: playerKeyRef.nullable(),
-    gsis_id: z.string().regex(GSIS_ID_RE, { message: INVALID_KEY_MESSAGE }).nullable(),
+    gsis_id: z.string().regex(GSIS_ID_RE, { error: INVALID_KEY_MESSAGE }).nullable(),
     nfl_team: z.enum(NFL_TEAMS).nullable(),
     role: z.enum(["start", "sit", "add", "drop", "stream", "trade_in", "trade_out"]),
     slot: slotSchema.nullable(),
   })
   .refine((s) => s.player_key !== null || s.gsis_id !== null || s.nfl_team !== null, {
-    message: "subject_without_id",
+    error: "subject_without_id",
   });
 
 /** The recommendation (plan 07 legend `Rec`); `log_id` is null everywhere but E12's output. */

@@ -62,7 +62,7 @@ const RowSchema = z
   })
   .strict()
   .refine((r) => isPlatformPlayerId(r.platform, r.platform_player_id), {
-    message: "platform_player_id does not match the platform's id grammar",
+    error: "platform_player_id does not match the platform's id grammar",
     path: ["platform_player_id"],
   });
 

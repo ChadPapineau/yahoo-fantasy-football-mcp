@@ -157,26 +157,26 @@ export const detailSchema = z.enum(["compact", "full"]).default("compact");
  */
 export const leagueKeySchema = z
   .string()
-  .max(KEY_MAX_CHARS.league, { message: INVALID_KEY_MESSAGE })
-  .refine(isLeagueKey, { message: INVALID_KEY_MESSAGE });
+  .max(KEY_MAX_CHARS.league, { error: INVALID_KEY_MESSAGE })
+  .refine(isLeagueKey, { error: INVALID_KEY_MESSAGE });
 /** A team key (Yahoo or manual grammar). */
 export const teamKeySchema = z
   .string()
-  .max(KEY_MAX_CHARS.team, { message: INVALID_KEY_MESSAGE })
-  .refine(isTeamKey, { message: INVALID_KEY_MESSAGE });
+  .max(KEY_MAX_CHARS.team, { error: INVALID_KEY_MESSAGE })
+  .refine(isTeamKey, { error: INVALID_KEY_MESSAGE });
 /** A player key (Yahoo or manual grammar). */
 export const playerKeySchema = z
   .string()
-  .max(KEY_MAX_CHARS.player, { message: INVALID_KEY_MESSAGE })
-  .refine(isPlayerKey, { message: INVALID_KEY_MESSAGE });
+  .max(KEY_MAX_CHARS.player, { error: INVALID_KEY_MESSAGE })
+  .refine(isPlayerKey, { error: INVALID_KEY_MESSAGE });
 /** 1..25 distinct player keys (plan 02 §5 — the bound on key lists; larger sets use a selector). */
 export const playerKeysSchema = z
   .array(playerKeySchema)
   .min(BOUNDS.playerList.min)
   .max(BOUNDS.playerList.max)
-  .refine((a) => new Set(a).size === a.length, { message: "duplicate_keys" });
+  .refine((a) => new Set(a).size === a.length, { error: "duplicate_keys" });
 /** A gsis id. */
-export const gsisIdSchema = z.string().regex(GSIS_ID_RE, { message: INVALID_KEY_MESSAGE });
+export const gsisIdSchema = z.string().regex(GSIS_ID_RE, { error: INVALID_KEY_MESSAGE });
 /** An nflverse team abbreviation. */
 export const nflTeamSchema = z.enum(NFL_TEAMS);
 
@@ -191,7 +191,7 @@ export const playerSelectorSchema = z.union([
       .array(gsisIdSchema)
       .min(BOUNDS.playerList.min)
       .max(BOUNDS.playerList.max)
-      .refine((a) => new Set(a).size === a.length, { message: "duplicate_keys" }),
+      .refine((a) => new Set(a).size === a.length, { error: "duplicate_keys" }),
   }),
   z.strictObject({ team_key: teamKeySchema }),
   z.strictObject({ nfl_team: nflTeamSchema }),
@@ -228,7 +228,7 @@ export const searchQuerySchema = z
   .trim()
   .min(BOUNDS.searchChars.min)
   .max(BOUNDS.searchChars.max)
-  .regex(PRINTABLE_RE, { message: "unprintable_characters" });
+  .regex(PRINTABLE_RE, { error: "unprintable_characters" });
 
 /** `client_ref` for record deduplication (plan 07 E12): ≤ 64 of `[A-Za-z0-9._:-]`. */
 export const clientRefSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/);
@@ -253,10 +253,10 @@ export const statIdSchema = z.string().regex(STAT_ID_RE);
 /** A recommendation `log_id` (`rec-` + ULID) — resource template arguments and E13/E14 references. */
 export const logIdSchema = z
   .string()
-  .max(30, { message: INVALID_KEY_MESSAGE })
-  .regex(LOG_ID_RE, { message: INVALID_KEY_MESSAGE });
+  .max(30, { error: INVALID_KEY_MESSAGE })
+  .regex(LOG_ID_RE, { error: INVALID_KEY_MESSAGE });
 /** A request id as carried in `meta.request_id` (`r-` + 12 hex). */
-export const requestIdSchema = z.string().regex(REQUEST_ID_RE, { message: INVALID_KEY_MESSAGE });
+export const requestIdSchema = z.string().regex(REQUEST_ID_RE, { error: INVALID_KEY_MESSAGE });
 /** Transactions `count` 1..200, default 25. */
 export const txnCountSchema = int(BOUNDS.txnCount.min, BOUNDS.txnCount.max).default(
   BOUNDS.txnCount.default,
@@ -327,7 +327,7 @@ export const recordRecommendationInputSchema = z
     note: boundedTextSchema(BOUNDS.recNoteChars).optional(),
   })
   .refine((v) => JSON.stringify(v).length <= BOUNDS.recordInputChars, {
-    message: "input_too_large",
+    error: "input_too_large",
   });
 /** A validated E12 input (before the tool adds `season`). */
 export type RecordRecommendationArgs = z.infer<typeof recordRecommendationInputSchema>;

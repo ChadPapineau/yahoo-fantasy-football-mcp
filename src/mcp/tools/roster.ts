@@ -339,7 +339,7 @@ export const getPlayerStats = defineTool({
       ...platformFreshnessShape,
     })
     .refine((v) => v.type === "season" || v.week !== undefined, {
-      message: "week_required",
+      error: "week_required",
       path: ["week"],
     }),
   data: b2Data,

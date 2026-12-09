@@ -446,7 +446,7 @@ export const getLeague = defineTool({
       .array(z.enum(INCLUDE))
       .min(1)
       .max(INCLUDE.length)
-      .refine((a) => new Set(a).size === a.length, { message: "duplicate_values" })
+      .refine((a) => new Set(a).size === a.length, { error: "duplicate_values" })
       .optional(),
     ...platformFreshnessShape,
   }),
@@ -683,7 +683,7 @@ export const listTransactions = defineTool({
         .array(z.enum(TXN_TYPES))
         .min(1)
         .max(TXN_TYPES.length)
-        .refine((a) => new Set(a).size === a.length, { message: "duplicate_values" })
+        .refine((a) => new Set(a).size === a.length, { error: "duplicate_values" })
         .optional(),
       team_key: teamKeySchema.optional(),
       count: txnCountSchema,
@@ -694,7 +694,7 @@ export const listTransactions = defineTool({
       (v) =>
         v.team_key !== undefined ||
         !(v.types ?? []).some((t) => t === "waiver" || t === "pending_trade"),
-      { message: "team_key_required", path: ["team_key"] },
+      { error: "team_key_required", path: ["team_key"] },
     ),
   data: null,
   budget: "list",

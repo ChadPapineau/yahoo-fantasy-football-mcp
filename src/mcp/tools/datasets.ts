@@ -506,7 +506,7 @@ export const getSchedule = defineTool({
       .array(weekSchema)
       .min(BOUNDS.weeksList.min)
       .max(BOUNDS.weeksList.max)
-      .refine((a) => new Set(a).size === a.length, { message: "duplicate_values" })
+      .refine((a) => new Set(a).size === a.length, { error: "duplicate_values" })
       .optional(),
     nfl_team: nflTeamSchema.optional(),
     include_weather: z.boolean().default(true),

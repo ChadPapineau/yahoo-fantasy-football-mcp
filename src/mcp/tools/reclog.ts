@@ -419,7 +419,7 @@ export const analyzeRetrospective = defineTool({
       .array(z.enum(RECOMMENDATION_KINDS))
       .min(1)
       .max(RECOMMENDATION_KINDS.length)
-      .refine((a) => new Set(a).size === a.length, { message: "duplicate_values" })
+      .refine((a) => new Set(a).size === a.length, { error: "duplicate_values" })
       .optional(),
     min_n: z.number().int().min(BOUNDS.minN.min).max(BOUNDS.minN.max).default(DEFAULT_MIN_N),
     ...analyticsFreshnessShape,

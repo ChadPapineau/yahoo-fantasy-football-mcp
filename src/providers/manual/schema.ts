@@ -41,9 +41,9 @@ const text = (max: number) =>
   z
     .string()
     .max(max)
-    .refine((s) => s.trim().length > 0, { message: "must not be empty" })
+    .refine((s) => s.trim().length > 0, { error: "must not be empty" })
     .refine((s) => !FORBIDDEN_TEXT_RE.test(s) && !DEFAULT_IGNORABLE_RE.test(s), {
-      message: "contains control, zero-width or bidi characters",
+      error: "contains control, zero-width or bidi characters",
     });
 
 /** Why a team code is refused: the nflverse code for a known alias or case, else the 32 codes. */
@@ -82,21 +82,21 @@ export function slotNameReason(s: string): string {
   return `not a slot name (upper-case letters, / or +, at most 10); ${UNKNOWN_SLOT_HINT}`;
 }
 
-const gsisId = z.string().max(10).regex(GSIS_ID_RE, { message: "not a gsis id (00-0012345)" });
+const gsisId = z.string().max(10).regex(GSIS_ID_RE, { error: "not a gsis id (00-0012345)" });
 const slotName = z
   .string()
   .max(10)
   .refine((s) => SLOT_NAME_RE.test(s), {
     error: (iss) => slotNameReason(typeof iss.input === "string" ? iss.input : ""),
   });
-const statusCode = z.string().max(8).regex(STATUS_CODE_RE, { message: "not a status code" });
+const statusCode = z.string().max(8).regex(STATUS_CODE_RE, { error: "not a status code" });
 const week = z.int().min(1).max(TOOL_INPUT_WEEK_MAX);
 const teamId = z.int().min(1).max(32);
 const slug = z
   .string()
   .max(32)
   .regex(/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/, {
-    message: "must be lowercase letters, digits and inner hyphens",
+    error: "must be lowercase letters, digits and inner hyphens",
   });
 const isoInstant = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();

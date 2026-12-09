@@ -264,7 +264,7 @@ export const listPlayers = defineTool({
       ...platformFreshnessShape,
     })
     .refine((v) => v.sort_week === undefined || v.sort_type === "week", {
-      message: "sort_week_needs_week_type",
+      error: "sort_week_needs_week_type",
       path: ["sort_week"],
     }),
   data: null,
