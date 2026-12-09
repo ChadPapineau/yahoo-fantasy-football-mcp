@@ -835,5 +835,7 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   typecheck, format check, links, Skills checks, the `check:*` scripts, the unit suite with
   coverage (5,098 tests) and the coverage re-check, build, pack scan, process suite and smoke all
   green; one process run failed QA-2-068's macOS EPIPE case (the pipe closed early), and the suite
-  passed when rerun (134 of 134); that case is fixed on its own branch. Not registered in the QA register: the findings concern the
+  passed when rerun (134 of 134); that case is fixed on its own branch. CI on `0e1d7a6`: `ci`,
+  `docs` and `secrets` green; the `test` job's log shows zsh 5.9-6ubuntu2 installed and
+  `heavy-lock.test.ts` 142 of 142 run. Not registered in the QA register: the findings concern the
   unmerged build, apart from (6), which `main` shares and the merge fixes.
