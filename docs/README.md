@@ -35,6 +35,7 @@ The plan is **final** after a three-round adversarial review; its reading-order 
 |---|---|
 | [`2026-09-30-phase1a-qa-pentest.md`](qa/2026-09-30-phase1a-qa-pentest.md) | QA and pentest round 1 on Phase 1a: twelve review lenses, 101 findings, 80 confirmed and fixed; its Open items record the history rewrite and the decisions on the seven skipped hand-offs |
 | [`2026-10-06-qa-round2.md`](qa/2026-10-06-qa-round2.md) | QA round 2: the deferred-items analysis (QA-2-001 to QA-2-005, fixed and mutation-checked); the per-fix re-verification and the second sweep are next |
+| [`2026-12-09-dependency-review.md`](qa/2026-12-09-dependency-review.md) | The static supply-chain review of Dependabot PR #16: a verdict per package and per lockfile entry, the dev tools adopted, `hyparquet` held through the fantasy playoffs and `eslint-plugin-import-x` 4.19.0 declined (its resolver can download a native binary at lint time), each hold with its re-check date |
 
 ## Attribution
 
