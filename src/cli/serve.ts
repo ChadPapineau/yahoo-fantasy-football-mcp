@@ -345,11 +345,28 @@ function writeLine(stream: NodeJS.WritableStream, line: string): void {
   }
 }
 
+const logStreamGuarded = new WeakSet<NodeJS.WritableStream>();
+
+/**
+ * serve's stderr carries its log lines and nothing else (plan 01 §2), so a write error there — the
+ * client stopped reading it (EPIPE; ENOTCONN on macOS's Unix-domain socket) or any other — loses
+ * the line, never the server, as the logger drops a line whose sink throws. A stream reports the
+ * error as an 'error' EVENT: with no listener, an uncaught exception, whose `serve.crash` log line
+ * failed on the same stderr and raised it again — a CPU-bound loop until the close deadline, the
+ * client never answered, exit 1 (QA-2-070). Idempotent per stream.
+ */
+function ignoreLogStreamErrors(stream: NodeJS.WritableStream): void {
+  if (logStreamGuarded.has(stream)) return;
+  logStreamGuarded.add(stream);
+  stream.on("error", () => undefined);
+}
+
 /**
  * `ff serve`: resolves the exit code when the server has shut down (never earlier). Startup
  * touches no network; the store is closed on every exit path.
  */
 export async function serve(opts: ServeOptions, internals: ServeInternals = {}): Promise<number> {
+  ignoreLogStreamErrors(opts.stderr); // before the first log line
   const clock = opts.clock ?? systemClock;
   const bootLog = createLogger({
     level: "info",

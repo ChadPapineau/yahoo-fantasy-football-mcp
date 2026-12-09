@@ -174,6 +174,19 @@ describe("a closed output pipe (`ff status | head -1`) [QA-1-055]", () => {
     expect(stderr.failures).toBeGreaterThan(0);
     expect(stderr.unhandled).toBe(0);
   });
+  it.each(["EPIPE", "ENOTCONN"])(
+    "no command: the usage written to a closed stderr (%s) is tolerated too, exit 2 [QA-2-069]",
+    async (c) => {
+      const s = sandbox();
+      sb = s;
+      const stderr = new ClosedPipe(c);
+      const io = { ...makeIo(s), stderr };
+      expect(await main([], io)).toBe(EXIT.USAGE);
+      await new Promise((r) => setImmediate(r));
+      expect(stderr.failures).toBeGreaterThan(0);
+      expect(stderr.unhandled).toBe(0);
+    },
+  );
   it("any other output error is not swallowed", () => {
     const w = new Writable({
       write: (_c, _e, cb) => {

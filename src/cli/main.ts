@@ -202,6 +202,12 @@ export async function main(
   deps: MainDeps = {},
 ): Promise<number> {
   const [command, ...rest] = argv;
+  // `ff status | head -1`: a reader that closes early ends the output, not the process (QA-1-055).
+  // Before any write, the usage line of a bare `ff` included (QA-2-069); `serve` guards its own.
+  if (command !== "serve") {
+    tolerateClosedPipe(io.stdout);
+    tolerateClosedPipe(io.stderr);
+  }
   if (command === undefined) {
     await writeLine(io.stderr, USAGE);
     return EXIT.USAGE;
@@ -219,9 +225,6 @@ export async function main(
       clock: io.clock,
     });
   }
-  // `ff status | head -1`: a reader that closes early ends the output, not the process (QA-1-055)
-  tolerateClosedPipe(io.stdout);
-  tolerateClosedPipe(io.stderr);
   const bootLog = makeLogger(io, bootLevel(io.env));
   try {
     const p = parseCommand(command, rest);

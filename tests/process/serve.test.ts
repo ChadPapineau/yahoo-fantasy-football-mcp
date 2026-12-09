@@ -185,6 +185,20 @@ describe("ff serve lifecycle edges (plan 05 §4.2)", () => {
     expect(c.err.join("\n")).toMatch(/"reason":"(epipe|stdout_error)"/);
   }, 40_000);
 
+  it("stderr reader closed before startup → initialize still answered, exit 0 on stdin EOF [QA-2-070]", async () => {
+    const c = start();
+    // the client stops reading the server's log before the server writes its first line
+    c.proc.stderr.destroy();
+    c.proc.stdin.write(`${INIT}\n`);
+    await waitFor(() => c.out.length >= 1, 20_000);
+    expect(JSON.parse(c.out[0] ?? "{}")).toMatchObject({ jsonrpc: "2.0", id: 1 });
+    const eof = Date.now();
+    c.proc.stdin.end();
+    const exit = await c.exited;
+    expect(exit.code).toBe(0);
+    expect(exit.at - eof).toBeLessThan(5000);
+  }, 40_000);
+
   it("a line over 10 MiB → the clean close sequence and exit 1, never 13", async () => {
     const { c } = await ready();
     c.proc.stdin.write(

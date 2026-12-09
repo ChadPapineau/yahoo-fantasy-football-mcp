@@ -210,6 +210,25 @@ describe("ff (process)", () => {
     60_000,
   );
 
+  it("no command, its stderr reader gone before the usage is written: exit 2, no crash [QA-2-069]", async () => {
+    const t = tempRoot();
+    const child = spawn(process.execPath, ffArgv([]), {
+      env: t.env,
+      cwd: t.dir,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    // closed before the child runs any code, so its one write (the usage, on stderr) fails
+    child.stderr.destroy();
+    child.stdout.resume();
+    const code = await new Promise<number | null>((resolve) => {
+      child.on("close", (c) => {
+        resolve(c);
+      });
+    });
+    // a crash is exit 1 (an uncaught EPIPE); the usage error's own code is 2
+    expect(code).toBe(2);
+  }, 60_000);
+
   it("doctor with a bad configuration exits 2", () => {
     const t = tempRoot();
     const r = ff(["doctor", "--json"], { ...t.env, FF_WEATHER_SOURCE: "sunny" }, t.dir);
