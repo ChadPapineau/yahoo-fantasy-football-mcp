@@ -171,6 +171,25 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   five-package runtime tree. Visible change: `prompts/get` without `arguments` now answers for
   `ff.start_sit` and `ff.retro` (validated as `{}`); `ff.stream` still refuses. `ff_get_status`
   reports `sdk_version` 2.3.1. Rollback: revert `67dd174` (lockfile and allow-list move together).
+- **Dependencies** (2026-12-09, `build/deps-2026-12`; Dependabot PR #16, the owner's decision "Adopt
+  tools, hold hyparquet"): dev tools only — `@types/node` 24.19.4, `vitest` and `@vitest/coverage-v8`
+  5.1.2, `eslint` 10.16.0, `eslint-plugin-import-x` 4.18.1, `fast-check` 4.11.0, `prettier` 3.10.2,
+  `typescript-eslint` 8.75.0 (eslint, prettier and typescript-eslint one release past PR #16, each
+  reviewed at that version). The runtime tree is unchanged (five packages; `hyparquet` stays 1.32.0).
+  Every added or changed lockfile entry (5 added, 52 changed) was reviewed statically before the
+  script-free install — registry URL and integrity, install scripts, process spawning, network,
+  dynamic code, native and WASM loading, publisher and maintainers — with a verdict for each in
+  `docs/qa/2026-12-09-dependency-review.md`; `npm audit signatures` verifies all 169 packages. The
+  update clears the moderate dev-tree advisories on minimatch 10 (minimatch 11.0.12). **Held, with
+  Dependabot ignore rules re-checked on 2027-01-11:** `hyparquet` (minor and patch) through the
+  fantasy playoffs; `eslint-plugin-import-x` 4.19.0 and later and `unrs-resolver` 1.13.0 and later,
+  because `unrs-resolver` 1.13 downloads and loads a native binding from outside the lockfile at lint
+  time whenever the locked one does not load. `tests/lint/dependency-holds.test.ts` fails from the
+  re-check date, naming the rule to revisit. typescript-eslint 8.75's `no-deprecated` reports zod's
+  deprecated `message` parameter, so 33 schemas pass their issue text as `error` (zod treats both
+  alike; `tests/mcp/custom-issue-messages.test.ts` pins the texts no other test pinned). No visible
+  change.
+  Rollback: revert the branch's commits (lockfile, package.json and dependabot.yml move together).
 - **Dependencies** (`5616d38`, the same pins as Dependabot PR #11; QA-2-066): `zod` 4.6.5 → 4.6.7
   (still one copy), `@modelcontextprotocol/server`, `core` and `client` 2.3.1 → 2.4.0, `hyparquet`
   1.31.3 → 1.32.0, and five dev tools; still a five-package runtime tree. No visible change: the
