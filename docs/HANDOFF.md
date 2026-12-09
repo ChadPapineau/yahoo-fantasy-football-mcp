@@ -70,7 +70,21 @@ second process's start-up; the first publisher now holds its lock until the test
 `7fe71d4`). Records: the QA register § Registered after the round: QA-2-064 to QA-2-067, and
 `CHANGELOG.md` (Fixed, Security).
 
-**The dependency round of 2026-12-09** (`build/deps-2026-12`, from `main` at `96b07b0`; not merged). The owner's decision on Dependabot PR #16, "Adopt tools, hold hyparquet": every package and every added or changed lockfile entry was reviewed statically first ([`qa/2026-12-09-dependency-review.md`](qa/2026-12-09-dependency-review.md)), then the dev tools were installed script-free (`eslint` 10.16.0, `typescript-eslint` 8.75.0, `prettier` 3.10.2, `vitest` 5.1.2 and the rest; runtime tree unchanged). **Held until 2027-01-11:** `hyparquet` at 1.32.0 through the fantasy playoffs (minor and patch version updates only: a Dependabot security update or a major release still opens a PR, for the owner's decision), and `eslint-plugin-import-x` 4.19.0 — **declined**, because the `unrs-resolver` 1.13 it requires downloads and loads a native binding from outside the lockfile at lint time whenever the locked one does not load (4.18.1, adopted, keeps the locked `unrs-resolver` 1.12.2, which does not). `tests/lint/dependency-holds.test.ts` fails from 2027-01-11 (a Monday: the weekly `ci` run fails that morning) and names each rule to revisit.
+**The maintenance branch of 2026-12-09** (`build/maintenance-2026-12`, from `main` at `96b07b0`; not
+merged). `main` is at `96b07b0`, Dependabot PR #17 (`actions/setup-node` 7.1.0 → 7.2.0, merged
+2026-12-09). The branch carries three reviewed builds in one linear history, in this order: the
+dependency round (`build/deps-2026-12`, next paragraph: PR #16's dev tools adopted, `hyparquet`
+held), QA-2-068 to QA-2-070 (`build/fix-epipe-macos`: on macOS a command no longer crashes when its
+output reader closes during a write and the write fails with ENOTCONN, and a closed stderr no
+longer crashes a bare `ff` or `ff serve`), and the per-checkout heavy-job lock
+(`build/heavy-lock-relax`, § Decisions made 2026-12-09). The dependency round's commits keep their
+ids; the other two builds' commits were cherry-picked with their content unchanged, so they have new
+ids on this branch (the log entry of the integration lists them; the CI runs cited for those builds
+ran at their own branches' ids). The second review of the heavy-lock build left five items open
+(checklist).
+
+**The dependency round of 2026-12-09** (`build/deps-2026-12`, from `main` at `96b07b0`; on
+`build/maintenance-2026-12`, not merged). The owner's decision on Dependabot PR #16, "Adopt tools, hold hyparquet": every package and every added or changed lockfile entry was reviewed statically first ([`qa/2026-12-09-dependency-review.md`](qa/2026-12-09-dependency-review.md)), then the dev tools were installed script-free (`eslint` 10.16.0, `typescript-eslint` 8.75.0, `prettier` 3.10.2, `vitest` 5.1.2 and the rest; runtime tree unchanged). **Held until 2027-01-11:** `hyparquet` at 1.32.0 through the fantasy playoffs (minor and patch version updates only: a Dependabot security update or a major release still opens a PR, for the owner's decision), and `eslint-plugin-import-x` 4.19.0 — **declined**, because the `unrs-resolver` 1.13 it requires downloads and loads a native binding from outside the lockfile at lint time whenever the locked one does not load (4.18.1, adopted, keeps the locked `unrs-resolver` 1.12.2, which does not). `tests/lint/dependency-holds.test.ts` fails from 2027-01-11 (a Monday: the weekly `ci` run fails that morning) and names each rule to revisit.
 
 Owner's next steps, in order:
 
@@ -80,7 +94,14 @@ Owner's next steps, in order:
    goes into a repository). Then `ff doctor`: row 4 (league file) and row 23 (its season) should
    read ok; row 2 reads ok, naming the local-scope entry and its folder (QA-2-063's fix, on `main`;
    the install needs a build that includes it).
-2. **Dependabot.** Merge `build/deps-2026-12` once its CI is green; then close PR #16 if Dependabot does not (its `hyparquet` bump is held) and PR #19 (minimatch 11.0.12 through `eslint` 10.16.0, `typescript-eslint` 8.75.0 and `eslint-plugin-import-x` 4.19.0: the branch carries the first two and minimatch 11.0.12, and declines the third). **PR #18** (`cross-spawn` 7.0.6 → 7.1.2, opened 2026-12-09) is outside the 2026-12-09 decision and needs its own review: its advisories (GHSA-w3gc-668g-rf8f and two earlier ones) affect Windows only, in the dev tree (eslint and the MCP client used by the tests); the full-tree `npm audit`, which only reports in CI, lists it. **On 2027-01-11** revisit the three holds (`hyparquet`; `eslint-plugin-import-x` and `unrs-resolver`). Until then a Dependabot security update or a major release of `hyparquet` still opens a PR (the rule holds minor and patch version updates only): decide it on its merits. PRs #11 and #9 were closed by Dependabot on 2026-11-02, and PR #12 on 2026-11-09, superseded by the next weekly group PR. (`build/doctor-scope-and-setup-docs`,
+2. **Merge `build/maintenance-2026-12`** once its CI is green, by fast-forward so that the commit
+   ids the records cite stay valid; it replaces merging `build/deps-2026-12`, `build/fix-epipe-macos`
+   and `build/heavy-lock-relax` one by one. Keep those three branches while the records cite CI runs
+   at their own commit ids. Then update the install in the main checkout (`git pull`, then `npm ci`
+   and `npm run build`, each through `scripts/dev/heavy-lock.sh scripts/dev/with-node.sh`) and
+   restart the clients, so `ff` and the server carry QA-2-068 to QA-2-070's fixes.
+   **Dependabot.** PR #17 (`actions/setup-node` 7.2.0) was merged at `96b07b0` on 2026-12-09. Once
+   the branch is merged, close PR #16 if Dependabot does not (its dev tools are adopted; its `hyparquet` bump is held) and PR #19 (minimatch 11.0.12 through `eslint` 10.16.0, `typescript-eslint` 8.75.0 and `eslint-plugin-import-x` 4.19.0: the branch carries the first two and minimatch 11.0.12, and declines the third). **PR #18** (`cross-spawn` 7.0.6 → 7.1.2, opened 2026-12-09) is outside the 2026-12-09 decision and needs its own review: its advisories (GHSA-w3gc-668g-rf8f and two earlier ones) affect Windows only, in the dev tree (eslint and the MCP client used by the tests); the full-tree `npm audit`, which only reports in CI, lists it. **On 2027-01-11** revisit the three holds (`hyparquet`; `eslint-plugin-import-x` and `unrs-resolver`). Until then a Dependabot security update or a major release of `hyparquet` still opens a PR (the rule holds minor and patch version updates only): decide it on its merits. PRs #11 and #9 were closed by Dependabot on 2026-11-02, and PR #12 on 2026-11-09, superseded by the next weekly group PR. (`build/doctor-scope-and-setup-docs`,
    QA-2-063, is on `main`.) If `gh` answers "Bad credentials" while its keyring sign-in is valid, an
    expired `GITHUB_TOKEN` in the shell environment is taking precedence: renew or unset it.
    Open low items for a later pass, unchanged: QA-2-052, QA-2-053 and QA-2-056 to QA-2-061 (register
@@ -578,13 +599,32 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
 - [x] Dependabot PRs #11 and #9 — closed by Dependabot 2026-11-02 (superseded by `a177c4f`)
 - [x] Dependabot PR #12 (eslint 10.14.0) — closed by Dependabot 2026-11-09, superseded by the next
   weekly group PR (`eslint` 10.16.0 is on `build/deps-2026-12`)
-- [ ] **Chad:** merge `build/deps-2026-12` once its CI is green, then close PRs #16 and #19
-  (▶ NEXT STEP item 2)
+- [x] Dependabot PR #17 (`actions/setup-node` 7.2.0) — merged to `main` at `96b07b0` on 2026-12-09
+- [ ] **Chad:** merge `build/maintenance-2026-12` (fast-forward) once its CI is green —
+  `build/deps-2026-12`, `build/fix-epipe-macos` (QA-2-068 to QA-2-070) and `build/heavy-lock-relax`
+  (the per-checkout heavy-job lock, § Decisions made 2026-12-09) in one history — then update the
+  install and close PRs #16 and #19 (▶ NEXT STEP item 2)
 - [ ] Dependabot PR #18 (`cross-spawn` 7.1.2): its own static review (▶ NEXT STEP item 2)
 - [ ] 2027-01-11: revisit the three Dependabot holds — `hyparquet`; `eslint-plugin-import-x` and
   `unrs-resolver` (`tests/lint/dependency-holds.test.ts` fails from that day)
-- [ ] **Chad:** review and merge `build/heavy-lock-relax` (the per-checkout heavy-job lock, § Decisions
-  made 2026-12-09)
+- [ ] `scripts/dev/heavy-lock.sh`: five items the build's second review left open, to fix before or
+  after the merge (the owner's call). (1) *Medium:* an interrupted run of
+  `tests/lint/heavy-lock.test.ts` (Ctrl-C) can leave its stand-in jobs running for good — they log
+  INT, TERM and HUP and carry on, holding until a release marker appears or their temporary
+  directory goes, which only the test's cleanup does — and the wrapper then keeps the checkout's
+  claim until `MAX_WAIT_S` (90 min); suggested: the stand-ins' hold loops end once the test's
+  worker is gone, the wait after a signal gets a short bound of its own, and its message names each
+  process it waits for. (2) After a SIGKILL to an
+  outer wrapper alone, a nested call from its still-running job waits for its own parent's claim
+  until `MAX_WAIT_S`, then exits 75: the nested check still requires the outer wrapper's pid to be
+  alive (a regression of the fix for the first review's item 6). (3) A hangup or Ctrl-C delivered
+  to the whole process group through npm can free the claim while processes that handle the signal
+  (a vitest worker) run on for some seconds; the decision row and CHANGELOG say the claim is kept
+  until all of them have exited, without that caveat (`main` behaves the same). (4) `alive()` reads
+  a `ps` exit status of 1 as proof that a process has ended, so a `ps` that exits 1 for an option it
+  lacks (BusyBox) frees a live claim; macOS and procps `ps` exit 1 only for a missing pid. (5) The
+  first review's item 6 (a SIGKILL to the wrapper alone freed the claim while its job ran) is older
+  than the build, `main` has it, and it has no QA id (QA-2-071 is the next free one).
 - [x] wire the league season's last regular week into `src/providers/manual/provider.ts` — closed
   2026-10-14 (SF-34; ▶ NEXT STEP item 3)
 - [ ] the contract-2 batch when its trigger fires (§ Decisions made, 2026-10-14)
@@ -903,3 +943,25 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   `docs` and `secrets` green; the `test` job's log shows zsh 5.9-6ubuntu2 installed and
   `heavy-lock.test.ts` 142 of 142 run. Not registered in the QA register: the findings concern the
   unmerged build, apart from (6), which `main` shares and the merge fixes.
+- 2026-12-09 — **The three 2026-12-09 builds in one history** (`build/maintenance-2026-12`, from
+  `main` at `96b07b0`, which carries Dependabot PR #17, `actions/setup-node` 7.2.0, merged that
+  day). In this order: `build/deps-2026-12` as it stands, so its commits keep their ids (`1b71fa8`
+  … `78f9717`); then `build/fix-epipe-macos` and `build/heavy-lock-relax`, cherry-picked commit by
+  commit. Every code, test, workflow and script file is as on its own branch; only
+  `docs/HANDOFF.md` conflicted (decision rows, checklist and log: every side kept, in date order).
+  This entry's commit updates ▶ NEXT STEP and the checklist for the combined branch, points the fix
+  ids in `CHANGELOG.md` and the QA register to the commits on this branch (with the original ids
+  beside them), names the dependency round's commits in its rollback line, and moves its
+  `CHANGELOG.md` entry after the 2026-11-02 one, in date order. New ids: `build/fix-epipe-macos`
+  `b675cbf` → `46cb578`, `413fd23` → `c2b22ad`, `afba82d` → `b8f6eff`, `a6b2622` → `80704f8`,
+  `04bf76e` → `d7eb5f9`; `build/heavy-lock-relax` `1afc57e` → `8b79225`, `77dbb73` → `414a97a`,
+  `9acc891` → `aa2565b`, `2856077` → `3b41d32`, `9ae0fe1` → `2f7e8f4`, `351cc0f` → `9128ae6`,
+  `4222e47` → `27853bc`, `0e1d7a6` → `cba3cd4`, `ac7f7ca` → `8d14683`. The CI runs cited in the
+  entries above ran at the original ids. The local gate ran on the combined tree, every heavy step
+  through the new `heavy-lock.sh`: lint, typecheck, format check, links, Skills checks, the unit
+  suite with coverage (237 files, 5,153 tests) and the coverage re-check, build, the process suite
+  from `dist` (10 files, 139 tests), smoke, `npm audit --omit=dev --audit-level=high` (0
+  advisories), the runtime-tree, install-script and licence checks and the pack scan, all green.
+  The full-tree `npm audit` reports `cross-spawn` 7.0.6 in the dev tree (critical, Windows only:
+  Dependabot PR #18, ▶ NEXT STEP item 2). The second review of `build/heavy-lock-relax` left five
+  items open (checklist); none is fixed here. Not merged.

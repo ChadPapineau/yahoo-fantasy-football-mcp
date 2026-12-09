@@ -171,6 +171,13 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   five-package runtime tree. Visible change: `prompts/get` without `arguments` now answers for
   `ff.start_sit` and `ff.retro` (validated as `{}`); `ff.stream` still refuses. `ff_get_status`
   reports `sdk_version` 2.3.1. Rollback: revert `67dd174` (lockfile and allow-list move together).
+- **Dependencies** (`5616d38`, the same pins as Dependabot PR #11; QA-2-066): `zod` 4.6.5 → 4.6.7
+  (still one copy), `@modelcontextprotocol/server`, `core` and `client` 2.3.1 → 2.4.0, `hyparquet`
+  1.31.3 → 1.32.0, and five dev tools; still a five-package runtime tree. No visible change: the
+  server's JSON-RPC output is identical under SDK 2.3.1 and 2.4.0 in both protocol eras, and an
+  over-long list in a tool call is refused with one `too_big` issue before its elements are read.
+  `ff_get_status` reports `sdk_version` 2.4.0. Rollback: revert `5616d38` (lockfile and allow-list
+  move together), which brings the advisory back.
 - **Dependencies** (2026-12-09, `build/deps-2026-12`; Dependabot PR #16, the owner's decision "Adopt
   tools, hold hyparquet"): dev tools only — `@types/node` 24.19.4, `vitest` and `@vitest/coverage-v8`
   5.1.2, `eslint` 10.16.0, `eslint-plugin-import-x` 4.18.1, `fast-check` 4.11.0, `prettier` 3.10.2,
@@ -191,14 +198,8 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   deprecated `message` parameter, so 33 schemas pass their issue text as `error` (zod treats both
   alike; `tests/mcp/custom-issue-messages.test.ts` pins the texts no other test pinned). No visible
   change.
-  Rollback: revert the branch's commits (lockfile, package.json and dependabot.yml move together).
-- **Dependencies** (`5616d38`, the same pins as Dependabot PR #11; QA-2-066): `zod` 4.6.5 → 4.6.7
-  (still one copy), `@modelcontextprotocol/server`, `core` and `client` 2.3.1 → 2.4.0, `hyparquet`
-  1.31.3 → 1.32.0, and five dev tools; still a five-package runtime tree. No visible change: the
-  server's JSON-RPC output is identical under SDK 2.3.1 and 2.4.0 in both protocol eras, and an
-  over-long list in a tool call is refused with one `too_big` issue before its elements are read.
-  `ff_get_status` reports `sdk_version` 2.4.0. Rollback: revert `5616d38` (lockfile and allow-list
-  move together), which brings the advisory back.
+  Rollback: revert `build/deps-2026-12`'s commits (`1b71fa8` … `78f9717`; the lockfile,
+  package.json and dependabot.yml move together).
 - **QA round 2 behaviour changes** (`docs/qa/2026-10-06-qa-round2.md`):
   - **Dataset files are now `ds_schema` 3** (QA-2-032): a file written by an earlier build may hold
     the opponent's sack yardage with the wrong sign, so it is refused until it is republished. Run
@@ -303,14 +304,14 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   after the reader closes with EPIPE as a rule and now and then with ENOTCONN, which the handler
   rethrew. ENOTCONN now counts as the reader gone; any other output error is still raised. The
   macOS `process` job's `| head -1` test failed on it on 2026-12-09; a process test now forces the
-  ENOTCONN on every platform (`b675cbf`).
+  ENOTCONN on every platform (`46cb578`).
 - **QA-2-069** — `ff` with no command crashed (exit 1, an uncaught EPIPE) instead of exiting 2 when
   its stderr reader had gone: the usage line was written before QA-1-055's closed-pipe guard was
-  installed. The guard now comes first, before any write (`a6b2622`).
+  installed. The guard now comes first, before any write (`80704f8`).
 - **QA-2-070** — `ff serve` crashed when its client stopped reading stderr: the first log line
   raised an uncaught EPIPE, the crash handler's own log line raised another, and the loop ran for
   about 10 s, `initialize` never answered, before exiting 1. stderr is the server's log channel
-  only, so a write error there now loses the line, never the server (`a6b2622`).
+  only, so a write error there now loses the line, never the server (`80704f8`).
 - **The season-fresh verification round (2026-10-14, SF-27 to SF-40 in the QA register; each fix
   has a regression test, mutation-checked):**
   - A run that found its season unpublished upstream (injuries from the May schedule release to the
