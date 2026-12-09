@@ -243,6 +243,19 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   actors (`docs/plan/04-repo-structure-and-ci.md` §5).
 - The contributor guide (`CONTRIBUTING.md`) holds every repository rule; personal tool settings
   and working notes stay untracked and out of the repository.
+- **Dev tooling: `scripts/dev/heavy-lock.sh` takes turns per checkout** (2026-12-09, the owner's
+  decision; same command line). A job that rewrites a checkout's `node_modules/`, `dist/` or
+  `coverage/` (an install, update or removal with any package manager, a build, any `--coverage`
+  argument, after `--` too), or that the wrapper does not know to only read, runs alone in that
+  checkout; read-only jobs (`npm test`, `test:process`, `smoke`, `typecheck`, `lint`,
+  `format:check`, the `check:*` scripts) run side by side, and a waiting exclusive job holds back
+  new ones. Jobs in other checkouts and worktrees no longer wait for each other: the lock is
+  `<git dir>/heavy-lock` (`HEAVY_LOCK_DIR` overrides), and `git config dev.heavyLockDir` is gone.
+  Below 10 % free memory (macOS) a job waits up to 30 min before it starts. INT, TERM and HUP now
+  reach the job, and the wrapper exits with the job's status (128 + the signal if it died of it);
+  before, a signal sent to the wrapper alone was lost. New settings: `HEAVY_LOCK_EXCLUSIVE=1`,
+  `HEAVY_LOCK_DRY_RUN=1`, `HEAVY_LOCK_MIN_FREE_PCT`, `HEAVY_LOCK_MEM_WAIT_S`. CI's `test` job
+  installs zsh (pinned) so `tests/lint/heavy-lock.test.ts` runs there.
 
 ### Fixed
 
