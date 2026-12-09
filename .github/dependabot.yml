@@ -40,6 +40,22 @@ updates:
       # @types/node follows the Node major in .nvmrc, never ahead of the runtime.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # HOLD hyparquet, re-check 2027-01-11: the runtime parquet reader stays at 1.32.0 through the
+      #   fantasy playoffs (the owner's decision of 2026-12-09, "Adopt tools, hold hyparquet"). Lift
+      #   this rule after the season and review the newest release then.
+      - dependency-name: "hyparquet"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+      # HOLD eslint-plugin-import-x below 4.19.0, re-check 2027-01-11: 4.19.0 requires unrs-resolver
+      #   ^1.13.0, whose loader downloads and loads a native binding from outside the lockfile at lint
+      #   time whenever the locked binding does not load (opt-out SKIP_UNRS_RESOLVER_FALLBACK=1).
+      #   Declined in the review of 2026-12-09 (docs/qa/2026-12-09-dependency-review.md).
+      - dependency-name: "eslint-plugin-import-x"
+        versions: [">=4.19.0"]
+      # HOLD unrs-resolver below 1.13.0, re-check 2027-01-11: the same lint-time download, should it
+      #   arrive on its own (a security update of the transitive package).
+      - dependency-name: "unrs-resolver"
+        versions: [">=1.13.0"]
+      # tests/lint/dependency-holds.test.ts fails from each re-check date until the rule is revisited.
     commit-message:
       prefix: "build"
       prefix-development: "build"
