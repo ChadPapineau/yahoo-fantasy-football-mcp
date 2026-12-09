@@ -263,6 +263,13 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   rethrew. ENOTCONN now counts as the reader gone; any other output error is still raised. The
   macOS `process` job's `| head -1` test failed on it on 2026-12-09; a process test now forces the
   ENOTCONN on every platform (`b675cbf`).
+- **QA-2-069** — `ff` with no command crashed (exit 1, an uncaught EPIPE) instead of exiting 2 when
+  its stderr reader had gone: the usage line was written before QA-1-055's closed-pipe guard was
+  installed. The guard now comes first, before any write (`a6b2622`).
+- **QA-2-070** — `ff serve` crashed when its client stopped reading stderr: the first log line
+  raised an uncaught EPIPE, the crash handler's own log line raised another, and the loop ran for
+  about 10 s, `initialize` never answered, before exiting 1. stderr is the server's log channel
+  only, so a write error there now loses the line, never the server (`a6b2622`).
 - **The season-fresh verification round (2026-10-14, SF-27 to SF-40 in the QA register; each fix
   has a regression test, mutation-checked):**
   - A run that found its season unpublished upstream (injuries from the May schedule release to the

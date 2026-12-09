@@ -795,3 +795,17 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   smoke) and in CI at `413fd23`, with the macOS job dispatched on the branch (48373082179, green).
   Not merged. Records: the QA register § Registered after the round: QA-2-068, `CHANGELOG.md`
   (Fixed).
+- 2026-12-09 — **QA-2-069 and QA-2-070: a closed stderr** (`build/fix-epipe-macos`, `a6b2622`). The
+  review of QA-2-068's fix found two older cases of its class on stderr, both reproduced on the
+  development Mac and fixed test-first: a bare `ff` wrote its usage before the closed-pipe guard was
+  installed, so with stderr closed it exited 1 instead of 2 (30 of 30 runs); and `ff serve` had no
+  `error` listener on stderr, so a client that stopped reading it never got an answer to
+  `initialize` and the server exited 1 after about 10 s of an uncaught-exception loop. The guards now
+  come first in `main`, and `serve` drops every error on its stderr, its log channel only. Unit and
+  process tests for both, mutation-checked (the fixes undone: 2 unit and 1 process test red for
+  QA-2-069, 4 unit and 1 process test red for QA-2-070); the touched unit and process files passed
+  10 runs of 10. The full gate ran locally at `a6b2622` (lint, typecheck, format, links, the unit
+  suite with the coverage gate, build, the process suite from `dist`, smoke), and the push's `ci`
+  and `secrets` runs were green, as was a dispatched `ci` run (48385790267) whose `process (macOS)`
+  job passed 139 of 139, the two new process cases included. Not merged. Records: the QA register §
+  Registered after the round: QA-2-069 and QA-2-070, `CHANGELOG.md` (Fixed).
