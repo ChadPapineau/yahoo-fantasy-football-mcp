@@ -106,7 +106,7 @@ Owner's next steps, in order:
    **Dependabot.** PR #17 (`actions/setup-node` 7.2.0) was merged at `96b07b0` on 2026-12-09. PRs #16
    (its dev tools adopted, its `hyparquet` bump held) and #19 (minimatch 11.0.12 through `eslint`
    10.16.0, `typescript-eslint` 8.75.0 and the declined `eslint-plugin-import-x` 4.19.0) were closed
-   by Dependabot on 2026-12-09, once `f50aaa0` reached `main`. **PR #18** (`cross-spawn` 7.0.6 → 7.1.2, opened 2026-12-09) was reviewed statically on 2026-12-10: **merge after a rebase**. It changes one `package-lock.json` entry (dev only; nothing added or removed; `package.json` unchanged); `cross-spawn` is reached only through `eslint` and the MCP client the tests use, never the published package (`npm ls cross-spawn --omit=dev` is empty). Its three advisories (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high) are Windows-only (the code returns early off `win32`), so unreachable here. 7.1.2 is from the same sole publisher, has no install script and no new dependency, its registry signature verifies, its files match the upstream tag `v7.1.2`, and its source diff is only the Windows quoting fix and two small fixes (a file handle closed, `PATHEXT` passed). The PR's CI is green but ran on `96b07b0`, 22 commits behind `main`: ask Dependabot to rebase (`@dependabot rebase` on the PR), then merge once CI is green on the new base (the owner's call). **On 2027-01-11** revisit the three holds (`hyparquet`; `eslint-plugin-import-x` and `unrs-resolver`). Until then a Dependabot security update or a major release of `hyparquet` still opens a PR (the rule holds minor and patch version updates only): decide it on its merits. PRs #11 and #9 were closed by Dependabot on 2026-11-02, and PR #12 on 2026-11-09, superseded by the next weekly group PR. (`build/doctor-scope-and-setup-docs`,
+   by Dependabot on 2026-12-09, once `f50aaa0` reached `main`. **PR #18** (`cross-spawn` 7.0.6 → 7.1.2, opened 2026-12-09) was reviewed statically on 2026-12-10 and **merged to `main` by fast-forward at `1dcace3` the same day** (the owner's decision, "yes, rebase and merge #18"). It changes one `package-lock.json` entry (dev only; nothing added or removed; `package.json` unchanged); `cross-spawn` is reached only through `eslint` and the MCP client the tests use, never the published package (`npm ls cross-spawn --omit=dev` is empty). Its three advisories (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high) are Windows-only (the code returns early off `win32`), so unreachable here. 7.1.2 is from the same sole publisher, has no install script and no new dependency, its registry signature verifies, its files match the upstream tag `v7.1.2`, and its source diff is only the Windows quoting fix and two small fixes (a file handle closed, `PATHEXT` passed). Its CI had run on `96b07b0`, 22 commits behind `main`; `@dependabot rebase` got no answer in 16 min, so the branch was rebased onto `f5c26ed` with GitHub's update-branch (the same three lockfile lines as reviewed), CI was green on `1dcace3`, and `main` was fast-forwarded to that commit. GitHub closed the three alerts at the push; none is open. The install's `node_modules` was reinstalled (`npm ci`); `dist/` is unchanged (log). **On 2027-01-11** revisit the three holds (`hyparquet`; `eslint-plugin-import-x` and `unrs-resolver`). Until then a Dependabot security update or a major release of `hyparquet` still opens a PR (the rule holds minor and patch version updates only): decide it on its merits. PRs #11 and #9 were closed by Dependabot on 2026-11-02, and PR #12 on 2026-11-09, superseded by the next weekly group PR. (`build/doctor-scope-and-setup-docs`,
    QA-2-063, is on `main`.) If `gh` answers "Bad credentials" while its keyring sign-in is valid, an
    expired `GITHUB_TOKEN` in the shell environment is taking precedence: renew or unset it.
    Open low items for a later pass, unchanged: QA-2-052, QA-2-053 and QA-2-056 to QA-2-061 (register
@@ -613,7 +613,8 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   (▶ NEXT STEP item 2)
 - [x] Dependabot PR #18 (`cross-spawn` 7.1.2): its own static review — done 2026-12-10, merge
   after a rebase (▶ NEXT STEP item 2)
-- [ ] **Chad:** PR #18 — rebase (`@dependabot rebase`), then merge once its CI is green
+- [x] **Chad:** PR #18 — rebased onto `f5c26ed` and merged to `main` by fast-forward at `1dcace3`
+  on 2026-12-10 (the owner's decision); install reinstalled (`npm ci`)
 - [ ] 2027-01-11: revisit the three Dependabot holds — `hyparquet`; `eslint-plugin-import-x` and
   `unrs-resolver` (`tests/lint/dependency-holds.test.ts` fails from that day)
 - [x] `scripts/dev/heavy-lock.sh`: the five items the build's second review left open, registered
@@ -997,3 +998,15 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   `secrets` 48478501753 green; the `ci` run at `8b22a60` was cancelled by the next push. Merged to
   `main` by fast-forward with this record; the branch is deleted after. Only dev scripts and tests
   changed, so the install needs no rebuild.
+- 2026-12-10 — **Dependabot PR #18 merged** (`cross-spawn` 7.0.6 → 7.1.2; `main` at `1dcace3`).
+  The owner: "yes, rebase and merge #18". `@dependabot rebase` (06:40 UTC) got no answer in 16 min,
+  with GitHub reporting no incident, so the PR branch was rebased onto `f5c26ed` with GitHub's
+  update-branch; the rebased change is the one reviewed (the same three `package-lock.json` lines).
+  CI on `1dcace3`: `ci` 48491410513 (push) and 48491418281 (pull request), `docs` 48491410462,
+  `secrets` 48491410419 and 48491418370 green; the macOS `process` job runs only when dispatched.
+  `main` was fast-forwarded to `1dcace3`, the commit CI ran, which GitHub records as the PR's merge
+  (07:01 UTC). GitHub marked the three `cross-spawn` alerts fixed at the push; none is open, and no
+  pull request is open. Install: `npm ci` through `scripts/dev/heavy-lock.sh
+  scripts/dev/with-node.sh` (`cross-spawn` 7.1.2 under `eslint` and the MCP client; `npm audit`
+  finds 0 vulnerabilities) and lint green; `dist/` needs no rebuild (dev only). Recorded on
+  `build/pr18-record-2026-12`, merged by fast-forward.

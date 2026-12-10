@@ -200,6 +200,13 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   change.
   Rollback: revert `build/deps-2026-12`'s commits (`1b71fa8` … `78f9717`; the lockfile,
   package.json and dependabot.yml move together).
+- **Dependencies** (2026-12-10, Dependabot PR #18, `1dcace3`): `cross-spawn` 7.0.6 → 7.1.2, dev
+  only (reached through `eslint` and `@modelcontextprotocol/client`, which the tests use; not in the
+  published package). Clears GHSA-ghv9-86vm-4v8m (critical), GHSA-m6qr-m48x-3xhh and
+  GHSA-w3gc-668g-rf8f (high), all Windows-only and unreachable here. Reviewed statically before the
+  merge: the same sole publisher, a verified registry signature, no install script, no new
+  dependency, and files that match the upstream tag `v7.1.2`. No visible change. Rollback: revert
+  `1dcace3`.
 - **QA round 2 behaviour changes** (`docs/qa/2026-10-06-qa-round2.md`):
   - **Dataset files are now `ds_schema` 3** (QA-2-032): a file written by an earlier build may hold
     the opponent's sack yardage with the wrong sign, so it is refused until it is republished. Run
