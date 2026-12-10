@@ -83,7 +83,7 @@ ids; the other two builds' commits were cherry-picked with their content unchang
 ids on this branch (the log entry of the integration lists them; the CI runs cited for those builds
 ran at their own branches' ids). The second review of the heavy-lock build left five items open;
 they are registered as QA-2-071 to QA-2-075 and fixed, with `commit-paths.sh` from a worktree
-(QA-2-076), on `build/lock-followups-2026-12` (2026-12-10, log).
+(QA-2-076), on `main` since 2026-12-10 (`build/lock-followups-2026-12`, merged by fast-forward; log).
 
 **The dependency round of 2026-12-09** (`build/deps-2026-12`, from `main` at `96b07b0`; on `main`
 since `f50aaa0`). The owner's decision on Dependabot PR #16, "Adopt tools, hold hyparquet": every package and every added or changed lockfile entry was reviewed statically first ([`qa/2026-12-09-dependency-review.md`](qa/2026-12-09-dependency-review.md)), then the dev tools were installed script-free (`eslint` 10.16.0, `typescript-eslint` 8.75.0, `prettier` 3.10.2, `vitest` 5.1.2 and the rest; runtime tree unchanged). **Held until 2027-01-11:** `hyparquet` at 1.32.0 through the fantasy playoffs (minor and patch version updates only: a Dependabot security update or a major release still opens a PR, for the owner's decision), and `eslint-plugin-import-x` 4.19.0 — **declined**, because the `unrs-resolver` 1.13 it requires downloads and loads a native binding from outside the lockfile at lint time whenever the locked one does not load (4.18.1, adopted, keeps the locked `unrs-resolver` 1.12.2, which does not). `tests/lint/dependency-holds.test.ts` fails from 2027-01-11 (a Monday: the weekly `ci` run fails that morning) and names each rule to revisit.
@@ -618,7 +618,8 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   `unrs-resolver` (`tests/lint/dependency-holds.test.ts` fails from that day)
 - [x] `scripts/dev/heavy-lock.sh`: the five items the build's second review left open, registered
   as QA-2-071 to QA-2-075, and `scripts/dev/commit-paths.sh` from a git worktree (QA-2-076) — fixed
-  2026-12-10 on `build/lock-followups-2026-12` (`8b22a60`; QA-2-074 in documentation)
+  2026-12-10 on `build/lock-followups-2026-12` (`8b22a60`; QA-2-074 in documentation), merged to
+  `main` by fast-forward
 - [x] wire the league season's last regular week into `src/providers/manual/provider.ts` — closed
   2026-10-14 (SF-34; ▶ NEXT STEP item 3)
 - [ ] the contract-2 batch when its trigger fires (§ Decisions made, 2026-10-14)
@@ -991,4 +992,8 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   reproduction (INT to the group 3.0, 4.5, 6.0 and 7.5 s into the lock's own test run) now returns
   within 1.1 s every time with no process left; before, at 3.0 and 4.5 s the claim was still held
   after 30 s. Lint, typecheck and the format check green. PR #18's static review: merge after a
-  rebase (▶ NEXT STEP item 2).
+  rebase (▶ NEXT STEP item 2). CI at `d2528b9`: `ci` 48478501745 (its `test` job installed zsh 5.9
+  and ran `heavy-lock.test.ts` 146 and `commit-guards.test.ts` 39), `docs` 48478501840 and
+  `secrets` 48478501753 green; the `ci` run at `8b22a60` was cancelled by the next push. Merged to
+  `main` by fast-forward with this record; the branch is deleted after. Only dev scripts and tests
+  changed, so the install needs no rebuild.
