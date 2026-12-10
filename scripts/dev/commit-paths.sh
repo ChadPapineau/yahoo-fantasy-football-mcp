@@ -17,7 +17,9 @@
 #
 # How: a private index (GIT_INDEX_FILE) is built from HEAD, the paths are added to it,
 # `git commit-tree` + a compare-and-swap `update-ref` move the branch, and the shared
-# index is realigned for those paths only. A repo-local mkdir lock serialises commits.
+# index is realigned for those paths only. A repo-local mkdir lock serialises commits; it sits in
+# the repository's common git dir, so it works from a linked worktree too (whose .git is a file) and
+# covers the branch refs every worktree shares.
 set -euo pipefail
 ROOT=$(git rev-parse --show-toplevel); cd "$ROOT"
 (( $# >= 2 )) || { print -u2 "usage: commit-paths.sh \"<message>\" <path>..."; exit 1; }
@@ -32,9 +34,10 @@ for p in "$@"; do
   rel+=("${abs#$ROOT/}")
 done
 
-LOCK="$ROOT/.git/commit-paths.lock"
+LOCK="${$(git rev-parse --git-common-dir):A}/commit-paths.lock"
 waited=0
 until mkdir "$LOCK" 2>/dev/null; do
+  [[ -d ${LOCK:h} ]] || { print -u2 "commit-paths: no directory for the lock: ${LOCK:h}"; exit 73; }
   owner=$(cat "$LOCK/pid" 2>/dev/null || true)
   if [[ -n $owner ]] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
   (( waited >= 900 )) && { print -u2 "commit-paths: lock held for ${waited}s by pid $owner"; exit 75; }

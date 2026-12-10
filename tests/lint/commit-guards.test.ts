@@ -304,6 +304,34 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/commit-paths.sh (macOS dev tool; zsh)", (
     expect(`${r.stdout}${r.stderr}`).toContain("[github-token]");
     expect(head(repo)).toBe(before);
   });
+
+  it("commits and pushes from a linked worktree, whose .git is a file (QA-2-076)", () => {
+    const repo = makeRepo();
+    const bare = withOrigin(repo);
+    const wt = path.join(path.dirname(repo.dir), "wt");
+    const add = repo.git(["worktree", "add", "-q", "-b", "build/wt", wt]);
+    expect(add.status, add.out).toBe(0);
+    mkdirSync(path.join(wt, "docs"));
+    writeFileSync(path.join(wt, "docs", "wt.txt"), "from the worktree\n");
+    const r = spawnSync("zsh", [path.join(wt, "scripts/dev/commit-paths.sh"), "docs: wt", "docs"], {
+      cwd: wt,
+      encoding: "utf8",
+      env: isolatedEnv(path.join(path.dirname(repo.dir), "home"), {
+        TMPDIR: path.dirname(repo.dir),
+      }),
+      timeout: 60_000, // before the fix it waited 900 s for a lock it could never make
+    });
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+    const files = spawnSync(
+      "git",
+      ["--git-dir", bare, "ls-tree", "-r", "--name-only", "build/wt"],
+      {
+        encoding: "utf8",
+      },
+    ).stdout;
+    expect(files.split("\n")).toContain("docs/wt.txt");
+    expect(existsSync(path.join(repo.dir, ".git", "commit-paths.lock"))).toBe(false); // released
+  });
 });
 
 /** A deny-list next to the repository, as `FF_SCAN_DENYLIST` (the real list never enters a test). */

@@ -34,18 +34,24 @@
 #   file at the same moment never both go. A claim counts while its wrapper or its job runs (the
 #   same pid with the same start time, per `ps`); it is removed only on evidence that both have
 #   ended (`ps`, or `kill` where ps cannot run), so a crash, a reboot or a SIGKILL to the wrapper
-#   alone frees it once the job has ended too. A claim that cannot be filed ends the wrapper
-#   (exit 73). Every wait ends after MAX_WAIT_S (default 5400): exit 75, naming the holders.
-#   Polls every HEAVY_LOCK_POLL_S (1 s).
+#   alone frees it once the job has ended too. A `ps` that finds nothing, or fails, is evidence only
+#   if `kill` then reports no such process. A claim that cannot be filed ends the wrapper (exit 73).
+#   Every wait for a turn ends after MAX_WAIT_S (default 5400): exit 75, naming the holders. Polls
+#   every HEAVY_LOCK_POLL_S (1 s).
 # - Signals. INT, TERM and HUP go to the job and to every process under it, as Ctrl-C in a
 #   terminal reaches the whole foreground group: a prefix may die of a signal without passing it
-#   on (fnm does; npm does with HUP). The claim is kept until the job and every process the
-#   signal reached have exited (the wait for those ends after MAX_WAIT_S); the wrapper exits with
-#   the job's status (128 + the signal if it died of it). A signal before the job starts ends the
-#   wait (exit 128 + the signal).
+#   on (fnm does; npm does with HUP). The claim is kept while the job runs and, once it has
+#   exited, while a process the signal reached still runs, for at most HEAVY_LOCK_SIGNAL_WAIT_S
+#   (60 s; the wait names each such process and its command, so it can be ended by hand). The
+#   wrapper exits with the job's status (128 + the signal if it died of it). A signal before the
+#   job starts ends the wait (exit 128 + the signal). Limit: a signal sent to the whole group
+#   (Ctrl-C, a closed terminal) reaches each prefix directly too; one that dies of it at once (npm,
+#   of HUP) leaves its children to pid 1 before the wrapper can list them, so the claim can go while
+#   such a child still finishes its own handling of the signal (for seconds, where measured).
 # - Nested calls (a job calling this wrapper again) run at once under the outer claim
-#   (HEAVY_LOCK_HELD). An exclusive command inside a shared job is refused (exit 75): it would
-#   wait for its own parent forever. Run it on its own, or the outer job with HEAVY_LOCK_EXCLUSIVE=1.
+#   (HEAVY_LOCK_HELD) while that claim counts, its wrapper killed or not. An exclusive command
+#   inside a shared job is refused (exit 75): it would wait for its own parent forever. Run it on
+#   its own, or the outer job with HEAVY_LOCK_EXCLUSIVE=1.
 set -uo pipefail
 setopt extended_glob no_bg_nice # no_bg_nice: a background job must not run at a lower priority
 zmodload zsh/zselect
@@ -58,8 +64,9 @@ EXCLUSIVE_SCRIPTS=(build format test:coverage build:skills)
 
 (( $# )) || { print -u2 "usage: heavy-lock.sh <command> [args…]"; exit 64 }
 : ${MAX_WAIT_S:=5400} ${HEAVY_LOCK_POLL_S:=1} ${HEAVY_LOCK_MIN_FREE_PCT:=10}
-: ${HEAVY_LOCK_MEM_WAIT_S:=1800} ${HEAVY_LOCK_MEM_POLL_S:=10}
-SETTINGS=(MAX_WAIT_S HEAVY_LOCK_POLL_S HEAVY_LOCK_MIN_FREE_PCT HEAVY_LOCK_MEM_WAIT_S HEAVY_LOCK_MEM_POLL_S)
+: ${HEAVY_LOCK_MEM_WAIT_S:=1800} ${HEAVY_LOCK_MEM_POLL_S:=10} ${HEAVY_LOCK_SIGNAL_WAIT_S:=60}
+SETTINGS=(MAX_WAIT_S HEAVY_LOCK_POLL_S HEAVY_LOCK_MIN_FREE_PCT HEAVY_LOCK_MEM_WAIT_S HEAVY_LOCK_MEM_POLL_S
+  HEAVY_LOCK_SIGNAL_WAIT_S)
 for v in $SETTINGS; do
   [[ ${(P)v} == [0-9]##(.[0-9]##|) ]] || { print -ru2 -- "heavy-lock: $v must be a number, not '${(P)v}'"; exit 64 }
 done
@@ -153,23 +160,7 @@ if [[ ${HEAVY_LOCK_DRY_RUN:-} == 1 ]]; then
   exit 0
 fi
 
-# --- a nested call runs at once under the claim of the wrapper that started its parent job -------
-if [[ ${HEAVY_LOCK_HELD:-} == <->:* && ${HEAVY_LOCK_HELD#*:} == "$LOCK" ]]; then
-  outer=${HEAVY_LOCK_HELD%%:*} outer_mode=
-  [[ -e $LOCK/exclusive/$outer ]] && outer_mode=exclusive
-  [[ -e $LOCK/shared/$outer ]] && outer_mode=shared
-  if [[ -n $outer_mode ]] && kill -0 $outer 2>/dev/null; then
-    if [[ $mode == exclusive && $outer_mode == shared ]]; then
-      print -ru2 -- "heavy-lock: refusing an exclusive job ($why) inside a shared one (pid $outer):" \
-        "it would wait for its own parent. Run it on its own, or the outer job with HEAVY_LOCK_EXCLUSIVE=1."
-      exit 75
-    fi
-    export HEAVY_LOCK_MODE=$outer_mode
-    exec "$@"
-  fi
-fi
-
-# --- helpers --------------------------------------------------------------------------------------
+# --- reading a claim ------------------------------------------------------------------------------
 nap() { integer cs=$(( $1 * 100 )); zselect -t $(( cs > 0 ? cs : 1 )) }
 started() { # started <pid>: when it started, per ps (UTC, C locale, single spaces); else ps's status
   local s; s=$(LC_ALL=C TZ=UTC ps -o lstart= -p $1 2>/dev/null) || return
@@ -180,8 +171,9 @@ alive() { # alive <pid> <start>: false only on evidence that this process has en
   local now; now=$(started $1)
   case $? in
     (0) [[ -z $2 || $now == "$2" ]] ;; # the same process (no start recorded: whatever has the pid)
-    (1) return 1 ;; # ps ran and found no such process
-    (*) [[ $(LC_ALL=C; kill -0 $1 2>&1) != *'no such process'* ]] ;; # ps cannot run: kill decides
+    # ps found nothing, or could not run (a sandbox) or failed (a ps without these options exits 1
+    # too): only kill's "no such process" is evidence
+    (*) [[ $(LC_ALL=C; kill -0 $1 2>&1) != *'no such process'* ]] ;;
   esac
 }
 running() { # running <claim>: 0 while its wrapper or its job runs, 1 once both have ended, 2 if gone
@@ -196,6 +188,27 @@ running() { # running <claim>: 0 while its wrapper or its job runs, 1 once both 
   done
   alive ${1:t} "$s" || { [[ $j == <-> ]] && alive $j "$js" }
 }
+
+# --- a nested call runs at once under the claim of the wrapper that started its parent job -------
+if [[ ${HEAVY_LOCK_HELD:-} == <->:* && ${HEAVY_LOCK_HELD#*:} == "$LOCK" ]]; then
+  outer=${HEAVY_LOCK_HELD%%:*} outer_mode=
+  # the outer claim counts while its wrapper or its job runs: a wrapper killed alone (SIGKILL)
+  # leaves its job holding the claim, and a nested call from that job must not wait for it
+  for k in exclusive shared; do
+    running $LOCK/$k/$outer && { outer_mode=$k; break }
+  done
+  if [[ -n $outer_mode ]]; then
+    if [[ $mode == exclusive && $outer_mode == shared ]]; then
+      print -ru2 -- "heavy-lock: refusing an exclusive job ($why) inside a shared one (pid $outer):" \
+        "it would wait for its own parent. Run it on its own, or the outer job with HEAVY_LOCK_EXCLUSIVE=1."
+      exit 75
+    fi
+    export HEAVY_LOCK_MODE=$outer_mode
+    exec "$@"
+  fi
+fi
+
+# --- helpers --------------------------------------------------------------------------------------
 live() { # live <kind>: $held = the other jobs' live claims of that kind; stale ones are removed
   held=()
   local f
@@ -340,16 +353,24 @@ while (( trapped && st > 128 )); do # a signal may have cut the wait short: wait
 done
 ended=1
 # a process a signal reached may outlive the job (its parent died without passing the signal on):
-# the claim stays until those have ended too, at most MAX_WAIT_S
+# the claim stays until those have ended too, at most HEAVY_LOCK_SIGNAL_WAIT_S, so that a Ctrl-C
+# returns even when such a process ignores the signal; each is named, to be ended by hand
+named() { # named <pid>…: "<pid> <command>" for each, joined by "; "
+  local -a w; local p c
+  for p; do
+    c=$(LC_ALL=C ps -o command= -p $p 2>/dev/null); w+=("$p ${${c//[[:cntrl:]]/ }:-?}")
+  done
+  print -rn -- ${(j:; :)w}
+}
 t0=$SECONDS note=0
 while left=(); for p in ${reached:#$job}; do kill -0 $p 2>/dev/null && left+=($p); done; (( $#left )); do
   e=$(( SECONDS - t0 ))
-  if (( e >= MAX_WAIT_S )); then
-    print -ru2 -- "heavy-lock: gave up after ${e%.*}s waiting for the job's processes $left to exit"
+  if (( e >= HEAVY_LOCK_SIGNAL_WAIT_S )); then
+    print -ru2 -- "heavy-lock: gave up after ${e%.*}s waiting for the job's processes to exit; the claim is released, and these still run: $(named $left)"
     break
   fi
   if (( e >= note )); then
-    print -ru2 -- "heavy-lock: the job has exited; its processes $left are still running, so the claim stays"
+    print -ru2 -- "heavy-lock: the job has exited; its processes are still running, so the claim stays (at most ${HEAVY_LOCK_SIGNAL_WAIT_S}s): $(named $left)"
     (( note += 300 ))
   fi
   nap $HEAVY_LOCK_POLL_S

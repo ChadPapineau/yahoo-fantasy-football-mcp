@@ -7,7 +7,9 @@
 // test writes its release file; fnm behaves as fnm 1.39 does; some cases put a `ps` that fails or
 // holds first), so no real install or build ever runs. Synchronisation is on files the stand-ins
 // and the wrapper write (started markers, the wrapper's own lines, the HEAVY_LOCK_TEST_GATE seam),
-// never on fixed sleeps; every process a case starts is killed with its process group afterwards.
+// never on fixed sleeps; every process a case starts is killed with its process group afterwards,
+// and a stand-in that holds ends by itself once the test process that started it is gone
+// (FAKE_OWNER), so an interrupted run leaves no process behind for a wrapper to wait on.
 // scripts/dev/with-node.sh is tested here too: it must leave no process between caller and command.
 // The claim files are part of the contract read here: <lock>/shared/<pid> and
 // <lock>/exclusive/<pid>, one per running wrapper, holding `start <the wrapper's start time>`,
@@ -40,7 +42,9 @@ type Env = Record<string, string | undefined>; // undefined removes the variable
  * writes its argv NUL-separated to <name>.args and stdin to <name>.stdin (FAKE_STDIN=1), touches
  * <name>.started, logs any INT/TERM/HUP it gets (FAKE_ON_SIGNAL=die: then dies of it), holds until
  * <name>.release exists (FAKE_HOLD=1), runs FAKE_THEN in sh (a nested call) and logs its status,
- * logs `end <name>` and exits FAKE_EXIT.
+ * logs `end <name>` and exits FAKE_EXIT. A hold ends with exit 1, logging nothing more, once the
+ * case's directory or the process FAKE_OWNER names is gone, or after about 60 s: it ignores
+ * signals by design, so nothing else would end it if the run were interrupted.
  */
 const FAKE = `#!/bin/sh
 n=\${FAKE_NAME:-$(basename "$0")}
@@ -57,7 +61,13 @@ for s in INT TERM HUP; do
 done
 : > "$d/$n.started"
 if [ -n "\${FAKE_HOLD:-}" ]; then
-  while [ ! -e "$d/$n.release" ]; do [ -d "$d" ] || exit 1; sleep 0.05; done
+  i=0
+  while [ ! -e "$d/$n.release" ]; do
+    [ -d "$d" ] || exit 1
+    [ -z "\${FAKE_OWNER:-}" ] || kill -0 "$FAKE_OWNER" 2>/dev/null || exit 1
+    i=$((i + 1)); [ "$i" -le 1200 ] || exit 1
+    sleep 0.05
+  done
 fi
 if [ -n "\${FAKE_THEN:-}" ]; then
   then_cmd=$FAKE_THEN
@@ -96,12 +106,23 @@ c.on("exit", (code, sig) => process.exit(code ?? 128 + (os.constants.signals[sig
 `;
 /** A `ps` that cannot run, as under a sandbox that refuses to exec it. */
 const PS_FAILS = `#!/bin/sh\necho "ps: Operation not permitted" >&2\nexit 71\n`;
-/** The real `ps`, except that a call about FAKE_PS_PID holds until <FAKE_DIR>/ps.release exists. */
+/** A `ps` that rejects these options and exits 1, the status a real `ps` gives for no such pid. */
+const PS_EXIT1 = `#!/bin/sh\necho "ps: unrecognized option" >&2\nexit 1\n`;
+/**
+ * The real `ps`, except that a call about FAKE_PS_PID holds until <FAKE_DIR>/ps.release exists
+ * (ending as the stand-in's hold does).
+ */
 const PS_HOLDS = `#!/bin/sh
 for a in "$@"; do
   if [ "$a" = "\${FAKE_PS_PID:-}" ]; then
     : > "$FAKE_DIR/ps.reached"
-    while [ ! -e "$FAKE_DIR/ps.release" ]; do [ -d "$FAKE_DIR" ] || exit 1; sleep 0.02; done
+    i=0
+    while [ ! -e "$FAKE_DIR/ps.release" ]; do
+      [ -d "$FAKE_DIR" ] || exit 1
+      [ -z "\${FAKE_OWNER:-}" ] || kill -0 "$FAKE_OWNER" 2>/dev/null || exit 1
+      i=$((i + 1)); [ "$i" -le 3000 ] || exit 1
+      sleep 0.02
+    done
   fi
 done
 exec "$FAKE_REAL_PS" "$@"
@@ -214,6 +235,7 @@ function setup(): Box & { cleanup: () => void; runs: Run[] } {
       MAX_WAIT_S: "15", // a broken case ends instead of hanging
       FAKE_DIR: fake,
       FAKE_REAL_PS: REAL_PS,
+      FAKE_OWNER: String(process.pid), // a hold ends once this test process is gone
       ...extra,
     };
     return Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined));
@@ -472,7 +494,7 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: which jobs take turns", ()
     expect(dryRun(b, ["npm", "test"], { HEAVY_LOCK_EXCLUSIVE: "1" }).mode).toBe("exclusive");
   });
 
-  it("the defaults: waits end after 5400 s, polls every 1 s (memory 10 s), the memory gate is 10 % for at most 1800 s", () => {
+  it("the defaults: waits end after 5400 s (after a signal, 60 s), polls every 1 s (memory 10 s), the memory gate is 10 % for at most 1800 s", () => {
     const b = setup();
     const r = dryRun(b, ["npm", "test"], {
       MAX_WAIT_S: undefined,
@@ -481,7 +503,7 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: which jobs take turns", ()
       HEAVY_LOCK_MIN_FREE_PCT: undefined,
     });
     expect(r.settings).toBe(
-      "MAX_WAIT_S=5400 HEAVY_LOCK_POLL_S=1 HEAVY_LOCK_MIN_FREE_PCT=10 HEAVY_LOCK_MEM_WAIT_S=1800 HEAVY_LOCK_MEM_POLL_S=10",
+      "MAX_WAIT_S=5400 HEAVY_LOCK_POLL_S=1 HEAVY_LOCK_MIN_FREE_PCT=10 HEAVY_LOCK_MEM_WAIT_S=1800 HEAVY_LOCK_MEM_POLL_S=10 HEAVY_LOCK_SIGNAL_WAIT_S=60",
     );
     expect(dryRun(b, ["npm", "test"], { MAX_WAIT_S: "7" }).settings).toMatch(/^MAX_WAIT_S=7 /);
   });
@@ -632,7 +654,17 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: the per-checkout lock", ()
   it("a claim whose pid now belongs to another process (after a reboot) is removed, whatever that process runs", async () => {
     const b = setup();
     // a live process with "heavy-lock" on its command line, started after the claim's wrapper
-    const other = spawn("sh", ["-c", "sleep 30; :", "heavy-lock.sh"], { stdio: "ignore" });
+    // (it ends by itself once this test process is gone, or after about 30 s)
+    const other = spawn(
+      "sh",
+      [
+        "-c",
+        'i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 600 ]; do sleep 0.05; i=$((i + 1)); done',
+        "heavy-lock.sh",
+        String(process.pid),
+      ],
+      { stdio: "ignore" },
+    );
     try {
       mkdirSync(path.join(b.lock, "exclusive"), { recursive: true });
       writeFileSync(
@@ -695,24 +727,30 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: the per-checkout lock", ()
     expect(x2.err()).not.toContain("stale");
   });
 
-  it("when ps cannot run (a sandbox), a live claim is never taken for stale; a pid with no process still frees its claim", async () => {
-    const b = setup();
-    const PATH = b.psBin(PS_FAILS);
-    const d = deadPid();
-    mkdirSync(path.join(b.lock, "exclusive"), { recursive: true });
-    writeFileSync(path.join(b.lock, "exclusive", String(d)), "start x\ncmd npm ci\n");
-    const x1 = run(b, ["npm", "ci"], { FAKE_NAME: "x1", FAKE_HOLD: "1", PATH });
-    await waitFor("x1 to start", () => started(b, "x1"));
-    expect(x1.err()).toContain(`removed a stale exclusive claim (pid ${String(d)} `);
-    const x2 = run(b, ["npm", "run", "build"], { FAKE_NAME: "x2", FAKE_HOLD: "1", PATH });
-    await waitFor("x2 to wait", waiting(x2));
-    expect(started(b, "x2")).toBe(false);
-    release(b, "x1");
-    await waitFor("x2 to start", () => started(b, "x2"));
-    release(b, "x2");
-    for (const r of [x1, x2]) expect((await exited(r)).code).toBe(0);
-    expect(log(b)).toEqual(["start x1 exclusive", "end x1", "start x2 exclusive", "end x2"]);
-  });
+  it.each([
+    ["cannot run (a sandbox: exit 71)", PS_FAILS],
+    ["rejects its options (exit 1, as for no such pid)", PS_EXIT1],
+  ])(
+    "when ps %s, a live claim is never taken for stale; a pid with no process still frees its claim",
+    async (_what, ps) => {
+      const b = setup();
+      const PATH = b.psBin(ps);
+      const d = deadPid();
+      mkdirSync(path.join(b.lock, "exclusive"), { recursive: true });
+      writeFileSync(path.join(b.lock, "exclusive", String(d)), "start x\ncmd npm ci\n");
+      const x1 = run(b, ["npm", "ci"], { FAKE_NAME: "x1", FAKE_HOLD: "1", PATH });
+      await waitFor("x1 to start", () => started(b, "x1"));
+      expect(x1.err()).toContain(`removed a stale exclusive claim (pid ${String(d)} `);
+      const x2 = run(b, ["npm", "run", "build"], { FAKE_NAME: "x2", FAKE_HOLD: "1", PATH });
+      await waitFor("x2 to wait", waiting(x2));
+      expect(started(b, "x2")).toBe(false);
+      release(b, "x1");
+      await waitFor("x2 to start", () => started(b, "x2"));
+      release(b, "x2");
+      for (const r of [x1, x2]) expect((await exited(r)).code).toBe(0);
+      expect(log(b)).toEqual(["start x1 exclusive", "end x1", "start x2 exclusive", "end x2"]);
+    },
+  );
 
   it("a claim records the wrapper's start, the command (one line, each argument quoted) and the job", async () => {
     const b = setup();
@@ -935,19 +973,24 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: the per-checkout lock", ()
     },
   );
 
-  it("a process that outlives its job after a signal is waited for at most MAX_WAIT_S", async () => {
+  it("a process that outlives its job after a signal is waited for at most HEAVY_LOCK_SIGNAL_WAIT_S, and named with its command", async () => {
     const b = setup();
     const x = run(b, ["fnm", "exec", "--using=24", "--", "npm", "run", "build"], {
       FAKE_NAME: "j",
       FAKE_HOLD: "1",
-      MAX_WAIT_S: "0.5",
+      HEAVY_LOCK_SIGNAL_WAIT_S: "0.5", // MAX_WAIT_S stays 15: this bound is the one that ends it
     });
     await waitFor("the command to start", () => started(b, "j"));
     x.child.kill("SIGTERM");
     // the command still holds the wrapper's stderr open, so the process exit is what ends this
     expect(await exited(x, 8_000, "gone")).toEqual({ code: 143, signal: null });
     await waitFor("the wrapper's last line", () => x.err().includes("heavy-lock: gave up"));
-    expect(x.err()).toMatch(/heavy-lock: gave up after \d+s waiting for the job's processes \d+/);
+    expect(x.err()).toMatch(
+      /heavy-lock: the job has exited; its processes are still running, so the claim stays \(at most 0\.5s\): \d+ \S*sh \S*\/npm run build/,
+    );
+    expect(x.err()).toMatch(
+      /heavy-lock: gave up after \d+s waiting for the job's processes to exit; the claim is released, and these still run: \d+ \S*sh \S*\/npm run build/,
+    );
     expect(log(b)).toContain("got TERM j");
     expect(log(b)).not.toContain("end j"); // it ignores TERM and still holds; cleanup kills it
     expect(claims(b, "exclusive")).toEqual([]);
@@ -967,6 +1010,43 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: the per-checkout lock", ()
     expect((await exited(x1)).code).toBe(0);
   });
 
+  it("an interrupted run leaves nothing behind: once the test process is gone, a holding stand-in that ignores the signal ends, and so does the wrapper waiting on it", async () => {
+    const b = setup();
+    // stands in for the test process (the vitest worker) that a Ctrl-C of the suite would end
+    const owner = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      stdio: "ignore",
+    });
+    try {
+      const x = run(b, ["fnm", "exec", "--using=24", "--", "npm", "run", "build"], {
+        FAKE_NAME: "j",
+        FAKE_HOLD: "1",
+        FAKE_OWNER: String(owner.pid),
+        HEAVY_LOCK_SIGNAL_WAIT_S: "30", // well past this case's waits: not what ends it
+      });
+      await waitFor("the command to start", () => started(b, "j"));
+      x.child.kill("SIGINT");
+      await waitFor("the wrapper to wait for the command", () =>
+        x.err().includes("heavy-lock: the job has exited"),
+      );
+      expect(log(b)).toContain("got INT j"); // it ignores INT and holds on
+      owner.kill("SIGKILL");
+      expect(await exited(x, 8_000)).toEqual({ code: 130, signal: null });
+      expect(x.err()).not.toContain("gave up");
+      expect(log(b)).not.toContain("end j");
+      expect(claims(b, "exclusive")).toEqual([]);
+      await waitFor("the run's process group to be empty", () => {
+        try {
+          process.kill(-x.child.pid!, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      });
+    } finally {
+      owner.kill("SIGKILL");
+    }
+  });
+
   it.each([
     ["an exclusive job", ["npm", "run", "build"], ["npm", "test"], "inner exclusive", 0],
     ["an exclusive job", ["npm", "run", "build"], ["npm", "ci"], "inner exclusive", 0],
@@ -980,6 +1060,37 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: the per-checkout lock", ()
       expect((await exited(o)).code).toBe(0);
       expect(log(b)).toContain(`start ${line}`);
       expect(log(b)).toContain(`inner outer ${String(status)}`);
+      expect(o.err()).not.toContain("waiting");
+    },
+  );
+
+  it.each([
+    // runs at once, as the outer job's own
+    ["an exclusive job", ["npm", "run", "build"], "exclusive", ["npm", "run", "lint"], 0],
+    // refused at once, as with the wrapper alive: never a wait for its own parent's claim
+    ["a shared job", ["npm", "test"], "shared", ["npm", "run", "build"], 75],
+  ] as [string, string[], "shared" | "exclusive", string[], number][])(
+    "a nested call from %s whose wrapper alone was killed (SIGKILL) is decided at once under the claim the job still holds",
+    async (_what, outer, kind, inner, status) => {
+      const b = setup();
+      const then = `FAKE_NAME=inner "${SCRIPT}" ${inner.join(" ")}`;
+      const o = run(b, outer, {
+        FAKE_NAME: "outer",
+        FAKE_HOLD: "1",
+        FAKE_THEN: then,
+        MAX_WAIT_S: "3",
+      });
+      await waitFor("the outer job to start", () => started(b, "outer"));
+      await waitFor("the claim to name the job", () =>
+        /^job \d+ /m.test(claimText(b, kind, o.child.pid)),
+      );
+      process.kill(o.child.pid!, "SIGKILL"); // the wrapper only; its job runs on
+      expect((await exited(o, 8_000, "gone")).signal).toBe("SIGKILL");
+      release(b, "outer");
+      await waitFor("the outer job to end", () => log(b).includes("end outer"));
+      expect(log(b)).toContain(`inner outer ${String(status)}`);
+      if (status === 0) expect(log(b)).toContain(`start inner ${kind}`);
+      else expect(o.err()).toMatch(/heavy-lock: refusing .*exclusive.* inside a shared/);
       expect(o.err()).not.toContain("waiting");
     },
   );
