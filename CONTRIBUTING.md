@@ -22,7 +22,7 @@ no Yahoo API access, so the product runs on `ManualLeagueProvider` (league setti
   script, test or debugging step opens them. Real league data lives outside the repo and is never
   copied into it.
 - Commit only with `scripts/dev/commit-paths.sh "<message>" <paths…>` (secret + identifier scan,
-  private index, pushes the branch) or a plain `git commit` (the `.githooks/pre-commit` scan of the
+  private index, pushes the branch; from a linked worktree too) or a plain `git commit` (the `.githooks/pre-commit` scan of the
   staged files and the `.githooks/commit-msg` scan of the message both run; one
   `git config core.hooksPath .githooks` per clone enables both). **Never** `--no-verify`.
 - Commit metadata is published too. The message is scanned in both commit paths, subject, body,
@@ -57,8 +57,9 @@ no Yahoo API access, so the product runs on `ManualLeagueProvider` (league setti
   `smoke`, `typecheck`, `lint`, `format:check`, the `check:*` scripts) run side by side. Jobs in
   other checkouts and worktrees never wait for each other. On macOS a job waits (30 min at most)
   before it starts while free memory is under 10 %; where the machine gives no reading, and for a
-  nested call, there is no such check. `HEAVY_LOCK_EXCLUSIVE=1` makes a job run alone; the
-  script's header has the rules.
+  nested call, there is no such check. `HEAVY_LOCK_EXCLUSIVE=1` makes a job run alone. After a
+  Ctrl-C the wrapper waits at most 60 s for processes of the job that ignore it, naming each with
+  its command so it can be ended by hand. The script's header has the rules.
 - Build work happens on a `build/*` branch; it merges to `main` only when the full gate is green.
   Never force-push. Never commit on `main` during a build.
 - Other changes may be in progress in the same checkout: keep to the paths your change touches;

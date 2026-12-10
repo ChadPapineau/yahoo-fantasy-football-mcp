@@ -257,13 +257,15 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   A claim names the wrapper and its job, each by pid and start time, and is removed only once both
   have ended; a claim that cannot be written ends the wrapper (exit 73). Below 10 % free memory
   (macOS) a job waits up to 30 min before it starts. INT, TERM and HUP now reach the job and every
-  process under it, the claim is kept until they have exited, and the wrapper exits with the job's
-  status (128 + the signal if it died of it); before, a signal sent to the wrapper alone was lost.
-  `scripts/dev/with-node.sh` hands its place to the command (exec) with fnm's `PATH` for the
+  process under it, the claim is kept until they have exited (once the job has exited, for at most
+  60 s, and see QA-2-074 below for a signal sent to the whole group), and the wrapper exits with the
+  job's status (128 + the signal if it died of it); before, a signal sent to the wrapper alone was
+  lost. `scripts/dev/with-node.sh` hands its place to the command (exec) with fnm's `PATH` for the
   `.nvmrc` version instead of running it under `fnm exec`, which dies of a signal without passing
   it on. New settings: `HEAVY_LOCK_EXCLUSIVE=1`, `HEAVY_LOCK_DRY_RUN=1`, `HEAVY_LOCK_MIN_FREE_PCT`,
-  `HEAVY_LOCK_MEM_WAIT_S`, `HEAVY_LOCK_POLL_S`, `HEAVY_LOCK_MEM_POLL_S`. CI's `test` job installs
-  zsh (pinned) so `tests/lint/heavy-lock.test.ts` runs there.
+  `HEAVY_LOCK_MEM_WAIT_S`, `HEAVY_LOCK_POLL_S`, `HEAVY_LOCK_MEM_POLL_S` (and, 2026-12-10,
+  `HEAVY_LOCK_SIGNAL_WAIT_S`). CI's `test` job installs zsh (pinned) so
+  `tests/lint/heavy-lock.test.ts` runs there.
 
 ### Fixed
 
@@ -312,6 +314,22 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   raised an uncaught EPIPE, the crash handler's own log line raised another, and the loop ran for
   about 10 s, `initialize` never answered, before exiting 1. stderr is the server's log channel
   only, so a write error there now loses the line, never the server (`80704f8`).
+- **QA-2-071 to QA-2-076 — dev tooling** (2026-12-10; tests mutation-checked):
+  - `scripts/dev/heavy-lock.sh`: a SIGKILL to the wrapper alone freed its claim while its job ran
+    on (QA-2-071, older than the 2026-12-09 lock; fixed by it, `27853bc`). An interrupted run of
+    `tests/lint/heavy-lock.test.ts` could leave its stand-in jobs running and the wrapper holding
+    the checkout's claim for up to 90 min: after a signal, the processes that outlive the job are
+    now waited for at most `HEAVY_LOCK_SIGNAL_WAIT_S` (60 s) and named with their commands, and
+    the tests' holding stand-ins end once the test process is gone (QA-2-072). A nested call from a
+    job whose wrapper alone was killed waited 90 min for its own parent's claim; it is now decided
+    at once while that claim counts (QA-2-073). A hangup or Ctrl-C sent to the whole process group
+    can still free the claim while a process npm left behind finishes handling the signal; the
+    header now says so, instead of claiming every process is waited for (QA-2-074). A `ps` that
+    exits 1 for options it lacks no longer frees a live claim: only `kill`'s "no such process" is
+    evidence (QA-2-075) (`8b22a60`).
+  - `scripts/dev/commit-paths.sh` waited 900 s, then exited 75, when run from a linked worktree: its
+    lock was `<checkout>/.git/commit-paths.lock`, and a worktree's `.git` is a file. The lock is
+    now in the repository's common git dir (QA-2-076, `8b22a60`).
 - **The season-fresh verification round (2026-10-14, SF-27 to SF-40 in the QA register; each fix
   has a regression test, mutation-checked):**
   - A run that found its season unpublished upstream (injuries from the May schedule release to the
