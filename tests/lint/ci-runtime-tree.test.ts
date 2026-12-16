@@ -160,6 +160,6 @@ describe("check-runtime-tree CLI", () => {
   it("--print emits a valid allow-list for the current tree", () => {
     const r = runCheck("check-runtime-tree.mjs", ["--print"]);
     expect(r.status).toBe(0);
-    expect(parseAllowlist(JSON.parse(r.stdout)).count).toBe(5);
+    expect(parseAllowlist(JSON.parse(r.stdout)).count).toBe(6);
   });
 });
