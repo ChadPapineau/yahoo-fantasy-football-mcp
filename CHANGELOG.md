@@ -207,6 +207,20 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   merge: the same sole publisher, a verified registry signature, no install script, no new
   dependency, and files that match the upstream tag `v7.1.2`. No visible change. Rollback: revert
   `1dcace3`.
+- **Dependencies** (2026-12-15, Dependabot PR #20, `49c8389` and `b6d7cb3`):
+  `@modelcontextprotocol/server` and `@modelcontextprotocol/client` 2.4.0 → 2.5.0 (with
+  `@modelcontextprotocol/core` 2.5.0) and `@types/node` 24.19.5. The SDK now depends on
+  `@opentelemetry/api` 1.9.1, so the runtime tree has **6 packages** (was 5); the allow-list follows.
+  The SDK records traces and metrics through that API, which does nothing until a tracer or meter
+  provider is registered; this server registers none, so nothing is collected or sent. Reviewed
+  statically before the merge: every changed package was published from its official repository
+  by GitHub Actions with npm provenance and a verified registry signature, by the same maintainers
+  as before; no install script; the downloaded files match the lockfile's integrity; the API
+  package has no network, file, process or dynamic-code use and no dependencies (Apache-2.0, on the
+  licence allow-list). No visible change: the server's JSON-RPC output is identical under SDK 2.4.0
+  and 2.5.0 for 13 requests in protocol versions 2025-11-25 and 2025-06-18, apart from the random
+  request ids. `ff_get_status` reports `sdk_version` 2.5.0. Rollback: revert `b6d7cb3` and
+  `49c8389` together (the lockfile and the allow-list move together).
 - **QA round 2 behaviour changes** (`docs/qa/2026-10-06-qa-round2.md`):
   - **Dataset files are now `ds_schema` 3** (QA-2-032): a file written by an earlier build may hold
     the opponent's sack yardage with the wrong sign, so it is refused until it is republished. Run

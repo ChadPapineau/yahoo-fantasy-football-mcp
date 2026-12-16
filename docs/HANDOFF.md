@@ -106,7 +106,7 @@ Owner's next steps, in order:
    **Dependabot.** PR #17 (`actions/setup-node` 7.2.0) was merged at `96b07b0` on 2026-12-09. PRs #16
    (its dev tools adopted, its `hyparquet` bump held) and #19 (minimatch 11.0.12 through `eslint`
    10.16.0, `typescript-eslint` 8.75.0 and the declined `eslint-plugin-import-x` 4.19.0) were closed
-   by Dependabot on 2026-12-09, once `f50aaa0` reached `main`. **PR #18** (`cross-spawn` 7.0.6 → 7.1.2, opened 2026-12-09) was reviewed statically on 2026-12-10 and **merged to `main` by fast-forward at `1dcace3` the same day** (the owner's decision, "yes, rebase and merge #18"). It changes one `package-lock.json` entry (dev only; nothing added or removed; `package.json` unchanged); `cross-spawn` is reached only through `eslint` and the MCP client the tests use, never the published package (`npm ls cross-spawn --omit=dev` is empty). Its three advisories (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high) are Windows-only (the code returns early off `win32`), so unreachable here. 7.1.2 is from the same sole publisher, has no install script and no new dependency, its registry signature verifies, its files match the upstream tag `v7.1.2`, and its source diff is only the Windows quoting fix and two small fixes (a file handle closed, `PATHEXT` passed). Its CI had run on `96b07b0`, 22 commits behind `main`; `@dependabot rebase` got no answer in 16 min, so the branch was rebased onto `f5c26ed` with GitHub's update-branch (the same three lockfile lines as reviewed), CI was green on `1dcace3`, and `main` was fast-forwarded to that commit. GitHub closed the three alerts at the push; none is open. The install's `node_modules` was reinstalled (`npm ci`); `dist/` is unchanged (log). **On 2027-01-11** revisit the three holds (`hyparquet`; `eslint-plugin-import-x` and `unrs-resolver`). Until then a Dependabot security update or a major release of `hyparquet` still opens a PR (the rule holds minor and patch version updates only): decide it on its merits. PRs #11 and #9 were closed by Dependabot on 2026-11-02, and PR #12 on 2026-11-09, superseded by the next weekly group PR. (`build/doctor-scope-and-setup-docs`,
+   by Dependabot on 2026-12-09, once `f50aaa0` reached `main`. **PR #18** (`cross-spawn` 7.0.6 → 7.1.2, opened 2026-12-09) was reviewed statically on 2026-12-10 and **merged to `main` by fast-forward at `1dcace3` the same day** (the owner's decision, "yes, rebase and merge #18"). It changes one `package-lock.json` entry (dev only; nothing added or removed; `package.json` unchanged); `cross-spawn` is reached only through `eslint` and the MCP client the tests use, never the published package (`npm ls cross-spawn --omit=dev` is empty). Its three advisories (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f high) are Windows-only (the code returns early off `win32`), so unreachable here. 7.1.2 is from the same sole publisher, has no install script and no new dependency, its registry signature verifies, its files match the upstream tag `v7.1.2`, and its source diff is only the Windows quoting fix and two small fixes (a file handle closed, `PATHEXT` passed). Its CI had run on `96b07b0`, 22 commits behind `main`; `@dependabot rebase` got no answer in 16 min, so the branch was rebased onto `f5c26ed` with GitHub's update-branch (the same three lockfile lines as reviewed), CI was green on `1dcace3`, and `main` was fast-forwarded to that commit. GitHub closed the three alerts at the push; none is open. The install's `node_modules` was reinstalled (`npm ci`); `dist/` is unchanged (log). **PR #20** (MCP SDK 2.4.0 → 2.5.0 with `core`, the test client 2.5.0, `@types/node` 24.19.5; opened 2026-12-14) was reviewed and merged on 2026-12-15 (the owner: "if everything looks high-quality and up to standard, than please go ahead and approve"): the SDK brings a sixth runtime package, `@opentelemetry/api` 1.9.1, inert here (no provider is registered); the allow-list, `SDK_VERSION` and plan 04 follow (`b6d7cb3`; CHANGELOG, log). **On 2027-01-11** revisit the three holds (`hyparquet`; `eslint-plugin-import-x` and `unrs-resolver`). Until then a Dependabot security update or a major release of `hyparquet` still opens a PR (the rule holds minor and patch version updates only): decide it on its merits. PRs #11 and #9 were closed by Dependabot on 2026-11-02, and PR #12 on 2026-11-09, superseded by the next weekly group PR. (`build/doctor-scope-and-setup-docs`,
    QA-2-063, is on `main`.) If `gh` answers "Bad credentials" while its keyring sign-in is valid, an
    expired `GITHUB_TOKEN` in the shell environment is taking precedence: renew or unset it.
    Open low items for a later pass, unchanged: QA-2-052, QA-2-053 and QA-2-056 to QA-2-061 (register
@@ -314,7 +314,8 @@ expired token. Details: `docs/research/03-yahoo-api.md` §A, §G.
 
 ## Stack facts (checked 2026-09-29; current pins 2026-12-09)
 
-- **Current (2026-12-09, `build/deps-2026-12`):** the runtime tree is unchanged — `@modelcontextprotocol/server` 2.4.0 (with `core` 2.4.0), `hyparquet` **1.32.0, held until 2027-01-11**, `zod` 4.6.7 (one copy), `yaml` 2.9.1, five packages. Dev pins: `@modelcontextprotocol/client` 2.4.0, `@types/node` 24.19.4, `@vitest/coverage-v8` and `vitest` 5.1.2, `eslint` 10.16.0, `eslint-plugin-import-x` 4.18.1 (held below 4.19.0; `unrs-resolver` locked at 1.12.2, held below 1.13.0), `fast-check` 4.11.0, `prettier` 3.10.2, `tsx` 4.23.15, `typescript` 6.0.3, `typescript-eslint` 8.75.0. typescript-eslint 8.75's `no-deprecated` reports zod's `message` parameter: schemas pass their issue text as `error`.
+- **Current (2026-12-15, Dependabot PR #20):** `@modelcontextprotocol/server` and `@modelcontextprotocol/client` **2.5.0** (with `core` 2.5.0), which bring `@opentelemetry/api` 1.9.1 — a **6-package runtime tree**; `@types/node` 24.19.5. The server's JSON-RPC output is identical under SDK 2.4.0 and 2.5.0 in both protocol eras. Everything else as in the next item.
+- *Earlier (2026-12-09, `build/deps-2026-12`):* the runtime tree is unchanged — `@modelcontextprotocol/server` 2.4.0 (with `core` 2.4.0), `hyparquet` **1.32.0, held until 2027-01-11**, `zod` 4.6.7 (one copy), `yaml` 2.9.1, five packages. Dev pins: `@modelcontextprotocol/client` 2.4.0, `@types/node` 24.19.4, `@vitest/coverage-v8` and `vitest` 5.1.2, `eslint` 10.16.0, `eslint-plugin-import-x` 4.18.1 (held below 4.19.0; `unrs-resolver` locked at 1.12.2, held below 1.13.0), `fast-check` 4.11.0, `prettier` 3.10.2, `tsx` 4.23.15, `typescript` 6.0.3, `typescript-eslint` 8.75.0. typescript-eslint 8.75's `no-deprecated` reports zod's `message` parameter: schemas pass their issue text as `error`.
 - *Earlier (2026-11-02, `5616d38`):* `@modelcontextprotocol/server` and `@modelcontextprotocol/client`
   **2.4.0** (bringing `@modelcontextprotocol/core` 2.4.0), `hyparquet` 1.32.0, `zod` 4.6.7 (one
   copy), `yaml` 2.9.1 — still a 5-package runtime tree. zod 4.6.6+ checks a collection's size bound
@@ -615,6 +616,16 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   after a rebase (▶ NEXT STEP item 2)
 - [x] **Chad:** PR #18 — rebased onto `f5c26ed` and merged to `main` by fast-forward at `1dcace3`
   on 2026-12-10 (the owner's decision); install reinstalled (`npm ci`)
+- [x] Dependabot PR #20 (MCP SDK 2.5.0, `@opentelemetry/api` added to the runtime tree): reviewed,
+  the allow-list updated and merged on 2026-12-15 on `build/sdk-2.5.0` (the owner's decision); install
+  rebuilt (`npm ci`, `npm run build`)
+- [ ] `semver` 7.8.6 (GHSA-rfgr-cjwv-66j6, moderate ReDoS; dev only, through `eslint-plugin-import-x`
+  and `typescript-eslint`; `npm audit` reports it from 2026-12-15): review the Dependabot PR when
+  it opens
+- [ ] `tests/lint/heavy-lock.test.ts`: two signal tests ("an interrupted run leaves nothing behind"
+  and one expecting `got INT j`) each failed once in 9 runs of the file on 2026-12-15, under a load
+  average of 16 to 27; give their waits headroom for a loaded machine (register as the next
+  QA id, QA-2-077)
 - [ ] 2027-01-11: revisit the three Dependabot holds — `hyparquet`; `eslint-plugin-import-x` and
   `unrs-resolver` (`tests/lint/dependency-holds.test.ts` fails from that day)
 - [x] `scripts/dev/heavy-lock.sh`: the five items the build's second review left open, registered
@@ -1010,3 +1021,27 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   scripts/dev/with-node.sh` (`cross-spawn` 7.1.2 under `eslint` and the MCP client; `npm audit`
   finds 0 vulnerabilities) and lint green; `dist/` needs no rebuild (dev only). Recorded on
   `build/pr18-record-2026-12`, merged by fast-forward.
+- 2026-12-15 — **Dependabot PR #20 reviewed and merged** (`build/sdk-2.5.0`, from the PR's own commit
+  `49c8389` on `c562b68`; code `b6d7cb3`). The owner: "yes, review #20 and prepare the branch. Please
+  review any PR's and if everything looks high-quality and up to standard, than please go ahead and
+  approve". The PR moves `@modelcontextprotocol/server` and `client` 2.4.0 → 2.5.0 (with `core`) and
+  `@types/node` 24.19.4 → 24.19.5. Its `supply-chain` job and four tests failed because the SDK
+  brings a new runtime package, `@opentelemetry/api` 1.9.1, which the allow-list did not name.
+  Review: every changed package was published by GitHub Actions from its official repository with
+  npm provenance and a verified registry signature, by the same maintainers as the previous
+  release; no install script (`check:no-scripts`); the tarballs match the lockfile's integrity; the
+  API package (Apache-2.0, no dependencies) has no network, file, process or dynamic-code use, and
+  the SDK calls it only through the global tracer and meter, which do nothing because this server
+  registers no provider. Behaviour: the built server's JSON-RPC output under SDK 2.4.0 (`main`) and
+  2.5.0 is identical for 13 requests (initialize, the lists, prompts, tool calls, invalid
+  arguments, an unknown tool and method) in protocol versions 2025-11-25 and 2025-06-18, apart from
+  the random request ids. Changes: the allow-list (6 packages), `SDK_VERSION` 2.5.0, the
+  allow-list print test's count (6), plan 04 §2 and plan 02's allow-list row. Local gate:
+  typecheck, lint, `check:no-scripts`, `check:licenses`, `check:runtime-tree`, `check:skills`,
+  smoke green; the unit suite passed 5158 of 5158 once and 5157 of 5158 in a second run, where one
+  signal test in `tests/lint/heavy-lock.test.ts` failed while the machine's load average was 16 to
+  27 (a local model server busy); that file then passed 6 of 7 runs alone, the other failure a
+  second signal test (checklist). `npm audit signatures` verifies all 170 packages.
+  Separately, `npm audit` now reports GHSA-rfgr-cjwv-66j6 (moderate) on `semver` 7.8.5 in the dev
+  tree only (checklist). Merged to `main` by fast-forward once CI was green, so GitHub records the PR
+  as merged; the install was rebuilt.
