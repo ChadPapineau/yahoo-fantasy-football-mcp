@@ -1028,7 +1028,9 @@ describe.skipIf(!HAS_ZSH)("scripts/dev/heavy-lock.sh: the per-checkout lock", ()
       await waitFor("the wrapper to wait for the command", () =>
         x.err().includes("heavy-lock: the job has exited"),
       );
-      expect(log(b)).toContain("got INT j"); // it ignores INT and holds on
+      // it ignores INT and holds on; its handler runs once its current sleep returns, which can be
+      // after the wrapper has seen the prefix die (QA-2-077), so this waits rather than reads once
+      await waitFor("the command to get SIGINT", () => log(b).includes("got INT j"));
       owner.kill("SIGKILL");
       expect(await exited(x, 8_000)).toEqual({ code: 130, signal: null });
       expect(x.err()).not.toContain("gave up");
