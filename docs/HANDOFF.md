@@ -622,10 +622,10 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
 - [ ] `semver` 7.8.6 (GHSA-rfgr-cjwv-66j6, moderate ReDoS; dev only, through `eslint-plugin-import-x`
   and `typescript-eslint`; `npm audit` reports it from 2026-12-15): review the Dependabot PR when
   it opens
-- [ ] `tests/lint/heavy-lock.test.ts`: two signal tests ("an interrupted run leaves nothing behind"
-  and one expecting `got INT j`) each failed once in 9 runs of the file on 2026-12-15, under a load
-  average of 16 to 27; give their waits headroom for a loaded machine (register as the next
-  QA id, QA-2-077)
+- [x] `tests/lint/heavy-lock.test.ts`: the interrupted-run test failed twice under load on
+  2026-12-15 (both failures were this one test, which expects `got INT j`; the entry of that day
+  counted two tests) — QA-2-077, fixed 2026-12-15 on `build/qa-2-077` (`94f5cec`): it waits for the
+  stand-in's line instead of reading the log once
 - [ ] 2027-01-11: revisit the three Dependabot holds — `hyparquet`; `eslint-plugin-import-x` and
   `unrs-resolver` (`tests/lint/dependency-holds.test.ts` fails from that day)
 - [x] `scripts/dev/heavy-lock.sh`: the five items the build's second review left open, registered
@@ -1045,3 +1045,13 @@ reasoning and the reopen triggers). Build one only when its trigger fires.
   Separately, `npm audit` now reports GHSA-rfgr-cjwv-66j6 (moderate) on `semver` 7.8.5 in the dev
   tree only (checklist). Merged to `main` by fast-forward once CI was green, so GitHub records the PR
   as merged; the install was rebuilt.
+- 2026-12-15 — **QA-2-077 fixed** (`build/qa-2-077`, from `main` at `4cfca5f`; test `94f5cec`). The
+  owner: "yes, fix the heavy-lock tests". Both failures of 2026-12-15 were one test, "an
+  interrupted run leaves nothing behind" (the earlier entry counted two). It read the log once for
+  the stand-in's `got INT j` right after the wrapper reported that the job had exited; the stand-in
+  writes that line only when its current `sleep 0.05` returns, so under load the wrapper can print
+  first. The test now waits for the line. Shown by delaying the stand-in's handler 0.5 s: the old
+  test failed with the logged message, the new one passed with all 16 signal tests; CPU load alone
+  did not reproduce it (0 of 22 runs, load averages up to 126). The file 146 of 146 in 3 runs of 3,
+  lint and the format check green. QA register § Registered after the round: QA-2-077;
+  `CHANGELOG.md` (Fixed). Only a test changed, so the install needs nothing.

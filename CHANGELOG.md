@@ -351,6 +351,9 @@ names, tool schemas or the store format bumps the minor version — `docs/plan/0
   - `scripts/dev/commit-paths.sh` waited 900 s, then exited 75, when run from a linked worktree: its
     lock was `<checkout>/.git/commit-paths.lock`, and a worktree's `.git` is a file. The lock is
     now in the repository's common git dir (QA-2-076, `8b22a60`).
+- **QA-2-077 — dev tooling** (2026-12-15): the heavy-lock interrupted-run test could fail on a
+  loaded machine because it read its stand-in's log once, before the stand-in's signal handler had
+  run; it now waits for the line (`94f5cec`). The lock itself was not at fault.
 - **The season-fresh verification round (2026-10-14, SF-27 to SF-40 in the QA register; each fix
   has a regression test, mutation-checked):**
   - A run that found its season unpublished upstream (injuries from the May schedule release to the
